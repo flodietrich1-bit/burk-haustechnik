@@ -10,7 +10,7 @@ UI languages: German (base), Romanian, Polish, Croatian [code: `i18n.js`].
 
 ## 2. Current Status
 
-- App version `v2.69` (`src/constants/version.js`) [code]. iOS native `buildNumber: "12"` (EAS remote) / `"10"` in `app.json` [config].
+- App version `v2.69` (`src/constants/version.js`) [code]. iOS native `buildNumber: "13"` (EAS remote) / `"10"` in `app.json` [config].
 - Implemented [code]:
   - **15-Sekunden-Sync bei Änderungen & Live-Entwurf (`DRAFT`):**
     - `App.js`: Hintergrund-Sync läuft alle 15 Sekunden und synchronisiert **nur**, wenn `delta.hasLocalDelta` true ist (inkl. `hasDirtyLvDraft`).
@@ -212,7 +212,7 @@ Slider-Drag in Raum- und LV-Materialkarten nach v2.68 auf einem Gerät: Unknown 
     - `src/services/syncService.js`: Pusht geänderten `lvCart`-Entwurf als `measurement_sections/draft_{uid}` (`status: 'DRAFT'`) und löscht ihn beim verbindlichen Einreichen (`SUBMITTED`).
     - `App.js`: Hintergrund-Intervall von 60s auf 15s umgestellt mit `delta.hasLocalDelta`-Check vor `syncBookings`.
     - `src/constants/version.js`: Bump auf `v2.69`.
-  - **Verifikation:** `EXPO_NO_TELEMETRY=1 npx expo export --platform ios` fehlerfrei gebündelt (823 Module).
+  - **Verifikation:** `EXPO_NO_TELEMETRY=1 npx expo export --platform ios` fehlerfrei gebündelt (823 Module); Git push auf `origin/Monteur` (`46436bd`); EAS Update für `preview` veröffentlicht (`95e71603-30eb-46d4-a7bd-a63bac50f0f4`); EAS iOS Production Build `13` (Build ID `538dc633-a7a2-4f86-91bb-2b03f2c83da6`) erfolgreich gebaut und über Submission `105f7260-9452-4213-ad33-b11c82a5df99` an Apple App Store Connect / TestFlight übermittelt.
 
 - **2026-11-29 (v2.68)**
   - **Ziel / Anlass:** Materialverbrauch-Slider ließ sich laut Nutzer nicht zuverlässig ziehen.
@@ -227,7 +227,7 @@ Slider-Drag in Raum- und LV-Materialkarten nach v2.68 auf einem Gerät: Unknown 
     - `src/services/storageService.js`: Filterung in `getMaterials` und `saveMaterials`.
     - `src/screens/LvOverviewScreen.jsx`, `src/screens/LvPositionsScreen.jsx`, `src/screens/BookingScreen.jsx`: Zusätzliche UI-Filterung über `isPositionHiddenForMonteur`.
     - `src/constants/version.js`: Bump auf `v2.67`.
-  - **Verifikation:** `EXPO_NO_TELEMETRY=1 npx expo export --platform ios` fehlerfrei gebündelt (823 Module).
+  - **Verifikation:** `EXPO_NO_TELEMETRY=1 npx expo export --platform ios` fehlerfrei gebündelt (823 Module); Git push auf `origin/Monteur` (`46436bd`); EAS Update für `preview` veröffentlicht (`95e71603-30eb-46d4-a7bd-a63bac50f0f4`); EAS iOS Production Build `13` (Build ID `538dc633-a7a2-4f86-91bb-2b03f2c83da6`) erfolgreich gebaut und über Submission `105f7260-9452-4213-ad33-b11c82a5df99` an Apple App Store Connect / TestFlight übermittelt.
 
 - **2026-11-24 (v2.66)**
   - **Ziel / Anlass:** Button „außerplanmäßig verbaut“ in Raum- und LV-Positionsliste vereinheitlicht; „+ Material benötigt“ entfernt; `production`-Channel in `eas.json` gesetzt.
