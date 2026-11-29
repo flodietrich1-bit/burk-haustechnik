@@ -10,13 +10,14 @@ UI languages: German (base), Romanian, Polish, Croatian [code: `i18n.js`].
 
 ## 2. Current Status
 
-- App version `v2.67` (`src/constants/version.js`) [code]. iOS native `buildNumber: "11"` (EAS remote) / `"10"` in `app.json` [config].
+- App version `v2.68` (`src/constants/version.js`) [code]. iOS native `buildNumber: "11"` (EAS remote) / `"10"` in `app.json` [config].
 - Implemented [code]:
   - **Filterung ausgeblendeter & gestrichener Positionen (`hiddenForMonteur === true || isCancelled === true || status === 'cancelled'`):**
     - App liest aus `tenants/{tenantId}/projects/{projectId}/positions` (Delta-Sync in `syncService.js`).
     - Zentraler Helper `isPositionHiddenForMonteur(pos)` in `src/utils/projectMode.js`.
     - Konsequentes Filtern nach Delta-Merge in `syncService.js` (inkl. `room.materials` in `mapRemoteRoom`), beim Lesen/Schreiben im Offline-Cache (`storageService.js`: `getMaterials`/`saveMaterials`) sowie in den UI-Views (`LvOverviewScreen.jsx`, `LvPositionsScreen.jsx`, `BookingScreen.jsx`).
   - **„Außerplanmäßig verbaut“ direkt oben in beiden Strecken** (`BookingScreen.jsx`, `LvOverviewScreen.jsx`, `LvPositionsScreen.jsx`) & **einheitliches Kachel-Design (`MaterialBookingCard`)** mit Slider, Rechner-Keypad, Alias-Priorisierung und `💡 MONTAGEHINWEIS`-Box.
+  - **Slider-Touchfläche (v2.68):** Der gemeinsame interaktive `ProgressBar` beansprucht Touch-Gesten vor der umgebenden `ScrollView` und hat mindestens 44 px Berührungsfläche [code]. Geräteverhalten: Unknown / needs confirmation.
 - Weiterhin voll integriert: PIN/Passwort-Login, Multi-Projekt-Auswahl mit LV-Modus-Badge, Offline-Cache, automatischer EAS-Update-Check beim Start.
 
 - Maturity: working prototype in active iteration (≈ 11 app releases v1.2→v2.11 in 10 days, 2026-09-21 → 2026-09-30) [git]. No automated tests, linting or type checking. Not production-hardened security-wise (see §7, §13).
@@ -141,15 +142,18 @@ Confirmed from code:
 12. Possible mismatch between app writes and local Firestore rules: rules only match `projects/{id}`, `positions`, `rooms`, `bookings`, `addendums`, `users`; no explicit match for `projects/*/bookings`, `projects/*/addendums`, `projects/*/monteurs`, or root `monteurs`, which would be denied if those rules are deployed as-is (**suspected**; deployed rules unknown).
 
 Suspected / unverified: see "suspected" markers above. The prior unplanned-reason validation discrepancy is fixed in v2.43; device behavior remains unverified. Full-screen room completion modal, room-list/header layout including v2.44 status/sync icon and v2.45 KPI-card removal, and v2.42 unplanned-card ordering in Expo Go on a real device: Unknown / needs confirmation.
+Slider-Drag in Raum- und LV-Materialkarten nach v2.68 auf einem Gerät: Unknown / needs confirmation.
 
 ## 14. Current Work / Open Tasks
 
+- v2.68 addresses the reported material slider drag issue in the shared progress bar. Confirm touch behavior on an actual iOS/Android device, including scrolling beside the slider.
 - v2.45 removes the “Wöchentliches Aufmaß” KPI card from the room overview. Device layout still needs confirmation in Expo Go.
 - No documented backlog. Open tasks: Unknown / needs confirmation (ask the owner). Do not invent requirements.
 
 ## 15. Recent Relevant Changes
 
 [git] Latest first:
+- 2026-11-29 v2.68 (working tree): Slider responder capture added and interactive touch target raised to 44 px in `ProgressBar.jsx`; no data or sync changes. iOS export passed; Expo Doctor reports 19/20 because three installed Expo packages are below SDK 58 expected versions. Device drag behavior still unverified.
 - 2026-11-16 v2.53: Vergrößerte Touchflächen für Plus/Minus-Buttons (`46x48px` Touchfläche, `hitSlop`), fester stabiler Breiten-Container für den Stepper-Pill (`width: 172px`, verhindert Größenänderungen/Zittern beim Slider-Ziehen), Antippen der Zahl zur genauen Tastatur-Eingabe nun auch bei Stückzahlen (Komma-Taste bei Stückzahlen deaktiviert). App-Anzeigeversion v2.53.
 - 2026-11-16 v2.52: Redesign der Materialkarte in der Raumansicht: Entfernen der mittleren Spalte („VERFÜGBAR“), Sublabels („Raum“, „In Raum“) und Trennlinien. Klares 2-Spalten-Layout mit GEPLANT (links) und integriertem Stepper-Pill `[ − | VERBAUT +X m | + ]` (rechts). Durchgehender dezent grüner Balken („Noch übrig: {geplant - verbaut} m“) als unterer Abschluss der Mengen-Box. Mehr Abstand nach oben zum Fortschrittsbalken und reduziertes unteres Padding der Kachel. Stepper-Rundungslogik auf die nächste volle Ganzzahl (z. B. 15,7 -> `+` -> 16,0; 15,7 -> `−` -> 15,0). App-Anzeigeversion v2.52.
 - 2026-11-16 v2.51: Drei Mengeneingabe-Möglichkeiten auf Raum-Materialkarten: (1) ziehbarer Verbaut-Slider bis max. 100%, (2) Plus/Minus-Stepper immer in Ganzzahl-Schritten (über 100% nur via `+`), (3) direktes Antippen der Zahl für exakte Taschenrechner-Eingabe (0-9 und Komma bis 2 Dezimalstellen) bei Meter-Einheiten. App-Anzeigeversion v2.51.
@@ -173,6 +177,7 @@ Suspected / unverified: see "suspected" markers above. The prior unplanned-reaso
 | Local storage / outbox / % calc / Plans cache | `src/services/storageService.js` |
 | Login / PIN / seeds | `src/services/authService.js`, `src/screens/PinLockScreen.jsx` |
 | Booking UI / unplanned card ordering / completion recovery / full-screen modal | `src/screens/BookingScreen.jsx`, `src/components/booking/CompleteRoomModal.jsx`, `src/components/booking/UnplannedInstallModal.jsx`, `src/components/booking/completeRoomStyles.js`, `src/components/booking/bookingStyles.js` |
+| Shared material slider touch handling | `src/components/ProgressBar.jsx`, `src/components/booking/MaterialBookingCard.jsx`, `src/components/lv/LvPositionCard.jsx` |
 | Tenant branding / header / room back link | `src/services/authService.js`, `src/components/Header.jsx` |
 | Room List & Floor Filter / capped ring / KPI-card removal | `src/screens/RoomListScreen.jsx`, `src/components/ProgressRing.jsx` |
 | Photos | `src/screens/PhotoCaptureScreen.jsx` |
@@ -193,6 +198,11 @@ Suspected / unverified: see "suspected" markers above. The prior unplanned-reaso
 - `dist/` and `.expo/` are generated; ignore them.
 
 ## 18. Last Updated
+
+- **2026-11-29 (v2.68, working tree)**
+  - **Ziel / Anlass:** Materialverbrauch-Slider ließ sich laut Nutzer nicht zuverlässig ziehen.
+  - **Änderungen:** `ProgressBar.jsx` übernimmt Berührungen vor der umgebenden ScrollView und hat eine 44 px hohe Touchfläche; `version.js` auf `v2.68` gesetzt.
+  - **Verifikation:** `EXPO_NO_TELEMETRY=1 npx expo export --platform ios` erfolgreich (823 Module), `npm start -- --offline --port 8099` startete Metro erfolgreich (danach beendet), `git diff --check` erfolgreich. `npx expo-doctor` 19/20: Versionsabweichungen bei `expo`, `expo-file-system`, `expo-updates` unter dem derzeit installierten SDK 58. Geräteprüfung ausstehend.
 
 - **2026-11-24 (v2.67)**
   - **Ziel / Anlass:** Konsequente Ausblendung von `hiddenForMonteur === true`, `isCancelled === true` und `status === 'cancelled'` in Sync, Offline-Cache und UI.

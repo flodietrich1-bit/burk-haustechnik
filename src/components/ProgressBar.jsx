@@ -42,6 +42,9 @@ export default function ProgressBar({
 
   const panResponder = useRef(
     PanResponder.create({
+      // Claim touches on the slider before the surrounding ScrollView starts scrolling.
+      onStartShouldSetPanResponderCapture: () => Boolean(interactiveRef.current),
+      onMoveShouldSetPanResponderCapture: () => Boolean(interactiveRef.current),
       onStartShouldSetPanResponder: () => Boolean(interactiveRef.current),
       onMoveShouldSetPanResponder: () => Boolean(interactiveRef.current),
       onPanResponderTerminationRequest: () => false,
@@ -141,7 +144,7 @@ export default function ProgressBar({
 const styles = StyleSheet.create({
   interactiveContainer: {
     width: '100%',
-    paddingVertical: 10,
+    minHeight: 44,
     justifyContent: 'center',
     position: 'relative',
   },
