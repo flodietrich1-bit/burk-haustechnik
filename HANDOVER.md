@@ -10,7 +10,7 @@ UI languages: German (base), Romanian, Polish, Croatian [code: `i18n.js`].
 
 ## 2. Current Status
 
-- App version `v2.68` (`src/constants/version.js`) [code]. iOS native `buildNumber: "11"` (EAS remote) / `"10"` in `app.json` [config].
+- App version `v2.68` (`src/constants/version.js`) [code]. iOS native `buildNumber: "12"` (EAS remote) / `"10"` in `app.json` [config]; build 12 uploaded to App Store Connect, Apple processing pending as of 2026-11-29.
 - Implemented [code]:
   - **Filterung ausgeblendeter & gestrichener Positionen (`hiddenForMonteur === true || isCancelled === true || status === 'cancelled'`):**
     - App liest aus `tenants/{tenantId}/projects/{projectId}/positions` (Delta-Sync in `syncService.js`).
@@ -146,14 +146,14 @@ Slider-Drag in Raum- und LV-Materialkarten nach v2.68 auf einem Gerät: Unknown 
 
 ## 14. Current Work / Open Tasks
 
-- v2.68 addresses the reported material slider drag issue in the shared progress bar. Confirm touch behavior on an actual iOS/Android device, including scrolling beside the slider.
+- v2.68 addresses the reported material slider drag issue in the shared progress bar. iOS build 12 was uploaded to App Store Connect; Apple processing and touch behavior on an actual iOS/Android device still need confirmation, including scrolling beside the slider.
 - v2.45 removes the “Wöchentliches Aufmaß” KPI card from the room overview. Device layout still needs confirmation in Expo Go.
 - No documented backlog. Open tasks: Unknown / needs confirmation (ask the owner). Do not invent requirements.
 
 ## 15. Recent Relevant Changes
 
 [git] Latest first:
-- 2026-11-29 v2.68 (working tree): Slider responder capture added and interactive touch target raised to 44 px in `ProgressBar.jsx`; no data or sync changes. iOS export passed; Expo Doctor reports 19/20 because three installed Expo packages are below SDK 58 expected versions. Device drag behavior still unverified.
+- 2026-11-29 v2.68: Slider responder capture added and interactive touch target raised to 44 px in `ProgressBar.jsx`; no data or sync changes. iOS export passed; Expo Doctor reports 19/20 because three installed Expo packages are below SDK 58 expected versions. EAS iOS production build 12 (`26767190-e1bf-4cea-a792-e944edf62d52`) succeeded and submission (`bd00ea10-7bbc-4f5c-a03f-6504f13c39e4`) uploaded to App Store Connect; Apple processing and device drag behavior still unverified.
 - 2026-11-16 v2.53: Vergrößerte Touchflächen für Plus/Minus-Buttons (`46x48px` Touchfläche, `hitSlop`), fester stabiler Breiten-Container für den Stepper-Pill (`width: 172px`, verhindert Größenänderungen/Zittern beim Slider-Ziehen), Antippen der Zahl zur genauen Tastatur-Eingabe nun auch bei Stückzahlen (Komma-Taste bei Stückzahlen deaktiviert). App-Anzeigeversion v2.53.
 - 2026-11-16 v2.52: Redesign der Materialkarte in der Raumansicht: Entfernen der mittleren Spalte („VERFÜGBAR“), Sublabels („Raum“, „In Raum“) und Trennlinien. Klares 2-Spalten-Layout mit GEPLANT (links) und integriertem Stepper-Pill `[ − | VERBAUT +X m | + ]` (rechts). Durchgehender dezent grüner Balken („Noch übrig: {geplant - verbaut} m“) als unterer Abschluss der Mengen-Box. Mehr Abstand nach oben zum Fortschrittsbalken und reduziertes unteres Padding der Kachel. Stepper-Rundungslogik auf die nächste volle Ganzzahl (z. B. 15,7 -> `+` -> 16,0; 15,7 -> `−` -> 15,0). App-Anzeigeversion v2.52.
 - 2026-11-16 v2.51: Drei Mengeneingabe-Möglichkeiten auf Raum-Materialkarten: (1) ziehbarer Verbaut-Slider bis max. 100%, (2) Plus/Minus-Stepper immer in Ganzzahl-Schritten (über 100% nur via `+`), (3) direktes Antippen der Zahl für exakte Taschenrechner-Eingabe (0-9 und Komma bis 2 Dezimalstellen) bei Meter-Einheiten. App-Anzeigeversion v2.51.
@@ -199,10 +199,10 @@ Slider-Drag in Raum- und LV-Materialkarten nach v2.68 auf einem Gerät: Unknown 
 
 ## 18. Last Updated
 
-- **2026-11-29 (v2.68, working tree)**
+- **2026-11-29 (v2.68)**
   - **Ziel / Anlass:** Materialverbrauch-Slider ließ sich laut Nutzer nicht zuverlässig ziehen.
   - **Änderungen:** `ProgressBar.jsx` übernimmt Berührungen vor der umgebenden ScrollView und hat eine 44 px hohe Touchfläche; `version.js` auf `v2.68` gesetzt.
-  - **Verifikation:** `EXPO_NO_TELEMETRY=1 npx expo export --platform ios` erfolgreich (823 Module), `npm start -- --offline --port 8099` startete Metro erfolgreich (danach beendet), `git diff --check` erfolgreich. `npx expo-doctor` 19/20: Versionsabweichungen bei `expo`, `expo-file-system`, `expo-updates` unter dem derzeit installierten SDK 58. Geräteprüfung ausstehend.
+  - **Verifikation:** `EXPO_NO_TELEMETRY=1 npx expo export --platform ios` erfolgreich (823 Module), `npm start -- --offline --port 8099` startete Metro erfolgreich (danach beendet), `git diff --check` erfolgreich. `npx expo-doctor` 19/20: Versionsabweichungen bei `expo`, `expo-file-system`, `expo-updates` unter dem derzeit installierten SDK 58. EAS iOS Production Build 12 (`26767190-e1bf-4cea-a792-e944edf62d52`) erfolgreich; Upload an Apple App Store Connect über Submission `bd00ea10-7bbc-4f5c-a03f-6504f13c39e4` erfolgreich. Apple-Verarbeitung und Geräteprüfung ausstehend.
 
 - **2026-11-24 (v2.67)**
   - **Ziel / Anlass:** Konsequente Ausblendung von `hiddenForMonteur === true`, `isCancelled === true` und `status === 'cancelled'` in Sync, Offline-Cache und UI.
