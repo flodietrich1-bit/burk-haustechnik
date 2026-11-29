@@ -86,30 +86,22 @@ export default function Header({
         </View>
 
         <View style={styles.rightBadges}>
-          {/* Network status doubles as the manual sync action. */}
+          {/* Manual & background sync indicator (always shows sync arrows; spins only while syncing). */}
           <TouchableOpacity
             style={[
               styles.syncButton,
-              { backgroundColor: isSyncing ? COLORS.amber : isOnline ? COLORS.green : COLORS.muted },
+              { backgroundColor: isSyncing ? COLORS.amber : isOnline ? COLORS.primary : COLORS.muted },
             ]}
             onPress={onSyncPress}
             disabled={isSyncing}
             accessibilityLabel={`${isOnline ? t('online', currentLang) : t('offline', currentLang)} · ${t('syncBtn', currentLang)}`}
             activeOpacity={0.7}
           >
-            {isSyncing ? (
-              <Animated.View style={{ transform: [{ rotate: spinInterpolate }] }}>
-                <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-                  <Path d="M20 11a8.1 8.1 0 0 0-15.5-2M4 4v5h5M4 13a8.1 8.1 0 0 0 15.5 2M20 20v-5h-5" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
-                </Svg>
-              </Animated.View>
-            ) : (
+            <Animated.View style={{ transform: [{ rotate: spinInterpolate }] }}>
               <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-                <Path d="M3 9a14 14 0 0 1 18 0M6 13a9 9 0 0 1 12 0M9.5 17a4 4 0 0 1 5 0" stroke="#FFFFFF" strokeWidth={2.1} strokeLinecap="round" />
-                <Path d="M12 20h.01" stroke="#FFFFFF" strokeWidth={3} strokeLinecap="round" />
-                {!isOnline && <Path d="M3 3l18 18" stroke="#FFFFFF" strokeWidth={2.1} strokeLinecap="round" />}
+                <Path d="M20 11a8.1 8.1 0 0 0-15.5-2M4 4v5h5M4 13a8.1 8.1 0 0 0 15.5 2M20 20v-5h-5" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
               </Svg>
-            )}
+            </Animated.View>
           </TouchableOpacity>
 
           {onLogout && (

@@ -334,7 +334,7 @@ export default function App() {
     return () => unsubscribe();
   }, [appPhase, project?.id, syncBookings, handleSyncResult]);
 
-  // 2b. Periodic Silent Background Sync (every 60 seconds)
+  // 2b. Periodic Silent Background Sync (every 15 seconds, ONLY when local changes exist)
   useEffect(() => {
     if (appPhase !== 'app') return;
 
@@ -344,13 +344,16 @@ export default function App() {
         setIsOnline(online);
         if (online && project?.id && activeSyncsRef.current === 0) {
           const pId = project.id;
-          const res = await syncBookings({ silent: true, projectId: pId });
-          handleSyncResult(res, pId);
+          const delta = await getLocalUnsyncedDelta(pId);
+          if (delta.hasLocalDelta && activeSyncsRef.current === 0) {
+            const res = await syncBookings({ silent: true, projectId: pId });
+            handleSyncResult(res, pId);
+          }
         }
       } catch (err) {
-        console.warn('Periodic 60s background sync warning:', err?.message);
+        console.warn('Periodic 15s background sync warning:', err?.message);
       }
-    }, 60000);
+    }, 15000);
 
     return () => clearInterval(syncInterval);
   }, [appPhase, project?.id, syncBookings, handleSyncResult]);

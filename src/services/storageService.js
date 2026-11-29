@@ -626,13 +626,26 @@ export async function getLocalUnsyncedDelta(projectId) {
     return hasUnsyncedChanges;
   });
 
+  const hasDirtyLvDraft = await isLvCartDraftDirty(pId);
+
   return {
     pendingBookings,
     pendingAddendums,
     pendingSections,
     pendingRooms,
-    hasLocalDelta: pendingBookings.length > 0 || pendingAddendums.length > 0 || pendingRooms.length > 0 || pendingSections.length > 0,
-    totalPendingCount: pendingBookings.length + pendingAddendums.length + pendingRooms.length + pendingSections.length,
+    hasDirtyLvDraft,
+    hasLocalDelta:
+      pendingBookings.length > 0 ||
+      pendingAddendums.length > 0 ||
+      pendingRooms.length > 0 ||
+      pendingSections.length > 0 ||
+      hasDirtyLvDraft,
+    totalPendingCount:
+      pendingBookings.length +
+      pendingAddendums.length +
+      pendingRooms.length +
+      pendingSections.length +
+      (hasDirtyLvDraft ? 1 : 0),
   };
 }
 
@@ -731,11 +744,35 @@ export async function getLvCartDraft(projectId) {
   }
 }
 
+export async function isLvCartDraftDirty(projectId) {
+  try {
+    const ctx = await getStorageContext(projectId);
+    const key = buildScopedKey('lv_cart_dirty', ctx);
+    const val = await AsyncStorage.getItem(key);
+    return val === '1';
+  } catch {
+    return false;
+  }
+}
+
+export async function setLvCartDraftDirty(dirty, projectId) {
+  try {
+    const ctx = await getStorageContext(projectId);
+    const key = buildScopedKey('lv_cart_dirty', ctx);
+    if (dirty) {
+      await AsyncStorage.setItem(key, '1');
+    } else {
+      await AsyncStorage.removeItem(key);
+    }
+  } catch {}
+}
+
 export async function saveLvCartDraft(cart, projectId) {
   try {
     const ctx = await getStorageContext(projectId);
     const key = buildScopedKey('lv_cart_draft', ctx);
     await AsyncStorage.setItem(key, JSON.stringify(cart || []));
+    await setLvCartDraftDirty(true, projectId);
   } catch {}
 }
 
@@ -744,6 +781,7 @@ export async function clearLvCartDraft(projectId) {
     const ctx = await getStorageContext(projectId);
     const key = buildScopedKey('lv_cart_draft', ctx);
     await AsyncStorage.removeItem(key);
+    await setLvCartDraftDirty(false, projectId);
   } catch {}
 }
 
@@ -770,6 +808,7 @@ export async function clearProjectCache(projectId) {
     const scopedSyncKey = buildScopedKey('last_synced', ctx);
     const scopedSectionsKey = buildScopedKey('outbox_sections', ctx);
     const scopedCartDraftKey = buildScopedKey('lv_cart_draft', ctx);
+    const scopedCartDirtyKey = buildScopedKey('lv_cart_dirty', ctx);
 
     await Promise.all([
       AsyncStorage.removeItem(scopedRoomsKey),
@@ -779,6 +818,7 @@ export async function clearProjectCache(projectId) {
       AsyncStorage.removeItem(scopedSyncKey),
       AsyncStorage.removeItem(scopedSectionsKey),
       AsyncStorage.removeItem(scopedCartDraftKey),
+      AsyncStorage.removeItem(scopedCartDirtyKey),
       AsyncStorage.removeItem(`${KEYS.ROOMS}_${pId}`),
       AsyncStorage.removeItem(`${KEYS.MATERIALS}_${pId}`),
       AsyncStorage.removeItem(`${KEYS.PROJECT}_${pId}`),

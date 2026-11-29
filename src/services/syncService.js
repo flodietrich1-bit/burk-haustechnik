@@ -4,6 +4,7 @@ import {
   getDocs,
   getDoc,
   setDoc,
+  deleteDoc,
   query,
   where,
   onSnapshot,
@@ -31,6 +32,8 @@ import {
   saveCachedPlans,
   saveProjectInfo,
   removeOutboxSection,
+  getLvCartDraft,
+  setLvCartDraftDirty,
 } from './storageService';
 import { getActiveMonteur, syncMonteurToFirebase, getTenantId } from './authService';
 import { DEFAULT_PROJECT_ID } from '../constants/initialData';
@@ -554,10 +557,60 @@ export async function syncBookings({
 
             // Successfully written to Firestore: remove from local outbox
             await removeOutboxSection(section.id, projectId);
+
+            // Clean up any matching live DRAFT container once submitted
+            const draftId = `draft_${sectionPayload.createdByUid || currentUid}`;
+            const draftDocRef = tenantId
+              ? doc(db, 'tenants', tenantId, 'projects', projectId, 'measurement_sections', draftId)
+              : doc(db, 'projects', projectId, 'measurement_sections', draftId);
+            await deleteDoc(draftDocRef).catch(() => {});
+
             pushedCount++;
           } catch (secErr) {
             console.error(`Failed to push measurement section ${section.id}:`, secErr);
           }
+        }
+      }
+
+      // 1c. Push live LV Cart DRAFT (every 15s when dirty) so Web-Cockpit sees live progress
+      if (delta.hasDirtyLvDraft) {
+        try {
+          const draftCart = await getLvCartDraft(projectId);
+          const draftId = `draft_${currentUid}`;
+          const draftDocRef = tenantId
+            ? doc(db, 'tenants', tenantId, 'projects', projectId, 'measurement_sections', draftId)
+            : doc(db, 'projects', projectId, 'measurement_sections', draftId);
+
+          if (Array.isArray(draftCart) && draftCart.length > 0) {
+            const now = new Date().toISOString();
+            const draftPayload = {
+              id: draftId,
+              projectId,
+              sectionTitle: 'Live-Entwurf (noch nicht eingereicht)',
+              createdAt: now,
+              updatedAt: now,
+              createdBy: monteur?.name || 'Monteur',
+              createdByUid: currentUid,
+              status: 'DRAFT',
+              items: draftCart.map((item) => ({
+                lvItemId: item.lvItemId,
+                posNr: item.posNr,
+                shortText: item.shortText,
+                quantity: Number(item.quantity) || 0,
+                qu: item.qu || 'Stk',
+                isUnplannedMaterial: !!item.isUnplannedMaterial,
+                ...(item.customDescription ? { customDescription: item.customDescription } : {}),
+              })),
+              photos: [],
+            };
+            await setDoc(draftDocRef, draftPayload);
+          } else {
+            await deleteDoc(draftDocRef).catch(() => {});
+          }
+          await setLvCartDraftDirty(false, projectId);
+          pushedCount++;
+        } catch (draftErr) {
+          console.warn('Failed to push live LV draft:', draftErr?.message);
         }
       }
     } else {

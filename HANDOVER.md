@@ -10,7 +10,12 @@ UI languages: German (base), Romanian, Polish, Croatian [code: `i18n.js`].
 
 ## 2. Current Status
 
-- App version `v2.68` (`src/constants/version.js`) [code]. iOS native `buildNumber: "12"` (EAS remote) / `"10"` in `app.json` [config]; build 12 uploaded to App Store Connect, Apple processing pending as of 2026-11-29.
+- App version `v2.69` (`src/constants/version.js`) [code]. iOS native `buildNumber: "12"` (EAS remote) / `"10"` in `app.json` [config].
+- Implemented [code]:
+  - **15-Sekunden-Sync bei Änderungen & Live-Entwurf (`DRAFT`):**
+    - `App.js`: Hintergrund-Sync läuft alle 15 Sekunden und synchronisiert **nur**, wenn `delta.hasLocalDelta` true ist (inkl. `hasDirtyLvDraft`).
+    - `storageService.js` & `syncService.js`: Änderungen am LV-Warenkorb (`lvCart`) setzen `lv_cart_dirty`; beim Sync wird ein zentraler `DRAFT`-Container `measurement_sections/draft_{uid}` (`status: 'DRAFT'`) in Firestore aktualisiert bzw. beim verbindlichen Einreichen (`SUBMITTED`) wieder gelöscht.
+    - `Header.jsx`: Grünes WLAN-Symbol entfernt; zeigt nun immer das Sync-Pfeil-Icon, das sich ausschließlich während aktiver Synchronisation dreht.
 - Implemented [code]:
   - **Filterung ausgeblendeter & gestrichener Positionen (`hiddenForMonteur === true || isCancelled === true || status === 'cancelled'`):**
     - App liest aus `tenants/{tenantId}/projects/{projectId}/positions` (Delta-Sync in `syncService.js`).
@@ -198,6 +203,16 @@ Slider-Drag in Raum- und LV-Materialkarten nach v2.68 auf einem Gerät: Unknown 
 - `dist/` and `.expo/` are generated; ignore them.
 
 ## 18. Last Updated
+
+- **2026-11-29 (v2.69)**
+  - **Ziel / Anlass:** 15-Sekunden-Hintergrund-Sync nur bei Änderungen (inkl. Live-Entwurf `DRAFT` für LV-Warenkorb) und reines Sync-Icon im Header statt grünem WLAN-Symbol.
+  - **Änderungen:**
+    - `src/components/Header.jsx`: WLAN-Symbol entfernt; zeigt immer das Sync-Icon, dreht nur bei `isSyncing === true`.
+    - `src/services/storageService.js`: `isLvCartDraftDirty` / `setLvCartDraftDirty` ergänzt und in `getLocalUnsyncedDelta` integriert.
+    - `src/services/syncService.js`: Pusht geänderten `lvCart`-Entwurf als `measurement_sections/draft_{uid}` (`status: 'DRAFT'`) und löscht ihn beim verbindlichen Einreichen (`SUBMITTED`).
+    - `App.js`: Hintergrund-Intervall von 60s auf 15s umgestellt mit `delta.hasLocalDelta`-Check vor `syncBookings`.
+    - `src/constants/version.js`: Bump auf `v2.69`.
+  - **Verifikation:** `EXPO_NO_TELEMETRY=1 npx expo export --platform ios` fehlerfrei gebündelt (823 Module).
 
 - **2026-11-29 (v2.68)**
   - **Ziel / Anlass:** Materialverbrauch-Slider ließ sich laut Nutzer nicht zuverlässig ziehen.
