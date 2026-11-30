@@ -169,7 +169,12 @@ export const MaterialBalanceRow: React.FC<MaterialBalanceRowProps> = ({
 
       {/* 5. Gesamt Verbaut (Ist) */}
       <td className={`py-3 px-3 align-top text-right font-bold whitespace-nowrap ${isCancelled ? 'line-through text-slate-400' : 'text-slate-900'}`}>
-        {m.installed} {position.qu}
+        <div>{m.installed} {position.qu}</div>
+        {m.draftQty > 0 && !isCancelled && (
+          <div className="text-[10px] font-medium text-amber-700 mt-0.5 leading-tight whitespace-normal">
+            inkl. {m.draftQty} {position.qu} Entwurf (noch nicht eingereicht)
+          </div>
+        )}
       </td>
 
       {/* 6. Noch offen */}

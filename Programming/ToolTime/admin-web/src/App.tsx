@@ -34,10 +34,20 @@ import {
   getMaterialActualQty,
   deleteProject
 } from './services/firestoreService';
-import type { Project, Position, Room, Booking, Addendum, Alert, User } from './types';
+import { subscribeMeasurementSections } from './services/measurementSectionService';
+import type { Project, Position, Room, Booking, Addendum, Alert, User, MeasurementSection } from './types';
 import { brandBackgroundColor, brandTextAccentColor, readableTextColor, type TenantBranding } from './types/branding';
 import { api } from './services/apiClient';
 import { isAddendumTodoForRole } from './utils/addendumWorkflow';
+
+function pickLatestProject(list: Project[]): Project | null {
+  if (!list || list.length === 0) return null;
+  return [...list].sort((a, b) => {
+    const timeA = Math.max(new Date(a.updatedAt || 0).getTime() || 0, new Date(a.createdAt || 0).getTime() || 0);
+    const timeB = Math.max(new Date(b.updatedAt || 0).getTime() || 0, new Date(b.createdAt || 0).getTime() || 0);
+    return timeB - timeA;
+  })[0];
+}
 
 interface AppProps { authenticatedUser: User; tenantId: string; branding: TenantBranding | null; onLogout: () => void; }
 
@@ -50,13 +60,14 @@ export function App({ authenticatedUser: currentUser, tenantId, branding, onLogo
     const saved = localStorage.getItem(activeProjectStorageKey);
     if (saved) return saved;
     const initial = getLocalProjects();
-    return initial.length > 0 ? initial[0].id : DEFAULT_PROJECT_ID;
+    return pickLatestProject(initial)?.id || DEFAULT_PROJECT_ID;
   });
 
   const [activeProject, setActiveProject] = useState<Project | null>(null);
   const [positions, setPositions] = useState<Position[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
+  const [measurementSections, setMeasurementSections] = useState<MeasurementSection[]>([]);
   const [tenantMaterialEvents, setTenantMaterialEvents] = useState<Booking[]>([]);
   const [addendums, setAddendums] = useState<Addendum[]>([]);
   const [alerts, setAlerts] = useState<Alert[]>([]);
@@ -88,9 +99,11 @@ export function App({ authenticatedUser: currentUser, tenantId, branding, onLogo
 
   // 1. Listen to all projects & users
   useEffect(() => {
-    const unsubProjects = listenToProjects((list) => {
+    const unsubProjects = listenToProjects((list, isLoaded) => {
       setProjects(list);
-      setProjectsLoaded(true);
+      if (isLoaded !== false) {
+        setProjectsLoaded(true);
+      }
     }, currentUser.role);
 
     const unsubUsers = listenToUsers((list) => {
@@ -131,10 +144,14 @@ export function App({ authenticatedUser: currentUser, tenantId, branding, onLogo
         if (saved && accessibleProjects.some(p => p.id === saved)) {
           setSelectedProjectId(saved);
         } else {
-          setSelectedProjectId(accessibleProjects[0].id);
+          const latest = pickLatestProject(accessibleProjects);
+          if (latest) {
+            setSelectedProjectId(latest.id);
+          }
         }
       }
     } else {
+      localStorage.removeItem(activeProjectStorageKey);
       setSelectedProjectId('');
       setActiveProject(null);
     }
@@ -150,11 +167,11 @@ export function App({ authenticatedUser: currentUser, tenantId, branding, onLogo
   // 2. Listen to active project data whenever selectedProjectId changes
   useEffect(() => {
     if (!selectedProjectId) {
-      localStorage.removeItem(activeProjectStorageKey);
       setActiveProject(null);
       setPositions([]);
       setRooms([]);
       setBookings([]);
+      setMeasurementSections([]);
       setAddendums([]);
       setAlerts([]);
       return;
@@ -166,6 +183,7 @@ export function App({ authenticatedUser: currentUser, tenantId, branding, onLogo
     const unsubPositions = listenToPositions(selectedProjectId, setPositions);
     const unsubRooms = listenToRooms(selectedProjectId, setRooms);
     const unsubBookings = listenToBookings(selectedProjectId, setBookings);
+    const unsubSections = subscribeMeasurementSections(selectedProjectId, setMeasurementSections);
     const unsubAddendums = listenToAddendums(selectedProjectId, setAddendums);
     const unsubAlerts = listenToAlerts(selectedProjectId, setAlerts);
 
@@ -174,6 +192,7 @@ export function App({ authenticatedUser: currentUser, tenantId, branding, onLogo
       unsubPositions();
       unsubRooms();
       unsubBookings();
+      unsubSections();
       unsubAddendums();
       unsubAlerts();
     };
@@ -190,7 +209,7 @@ export function App({ authenticatedUser: currentUser, tenantId, branding, onLogo
 
   const handleExport = () => {
     exportMaterialReportToExcel(
-      activeProject?.name || 'Hallenbad Weingarten',
+      activeProject?.name || 'Bauvorhaben',
       positions,
       bookings,
       rooms,
@@ -285,8 +304,51 @@ export function App({ authenticatedUser: currentUser, tenantId, branding, onLogo
       }
     });
 
+    if (activeProject?.measurementMode === 'LV_BASED' || (measurementSections.length > 0 && rooms.length === 0)) {
+      measurementSections.forEach(sec => {
+        (sec.items || []).forEach((item, idx) => {
+          if (item.isUnplannedMaterial && (Number(item.quantity) || 0) > 0) {
+            activePositions.add(`unplanned_${sec.id}_${idx}`);
+          }
+        });
+      });
+
+      positions.forEach(pos => {
+        if (pos.isCancelled || pos.status === 'cancelled') return;
+        const planned = Number(pos.qty) || 0;
+        let submittedSectionQty = 0;
+        let draftQty = 0;
+        measurementSections.forEach(sec => {
+          const isDraft = sec.status === 'DRAFT';
+          (sec.items || []).forEach(item => {
+            if (item.isUnplannedMaterial) return;
+            const matchesPos = (item.lvItemId && item.lvItemId === pos.id) || (item.posNr && item.posNr === pos.posNr);
+            if (matchesPos) {
+              const q = Number(item.quantity) || 0;
+              if (q > 0) {
+                if (isDraft) draftQty += q;
+                else submittedSectionQty += q;
+              }
+            }
+          });
+        });
+        let standaloneBookingQty = 0;
+        bookings.forEach(b => {
+          const posId = b.positionId || (b as any).itemId;
+          const posNr = b.positionNr || (b as any).itemOz;
+          if (posId === pos.id || (posNr && posNr === pos.posNr)) {
+            standaloneBookingQty += Number(b.quantity) || 0;
+          }
+        });
+        const totalActual = Math.max(Number(pos.installedQty) || 0, standaloneBookingQty, submittedSectionQty) + draftQty;
+        if (totalActual > planned) {
+          activePositions.add(pos.posNr || pos.id);
+        }
+      });
+    }
+
     return activePositions.size;
-  }, [rooms, bookings, alerts]);
+  }, [rooms, bookings, alerts, positions, measurementSections, activeProject?.measurementMode]);
 
   // GAEB vs DWG deviations count (positions where verplante Menge in Räumen != GAEB LV-Menge)
   const gaebVsDwgDeviationsCount = useMemo(() => {
@@ -399,6 +461,7 @@ export function App({ authenticatedUser: currentUser, tenantId, branding, onLogo
                     projectId={selectedProjectId}
                     currentUser={currentUser}
                     project={activeProject}
+                    sections={measurementSections}
                   />
                 )}
 
@@ -444,6 +507,7 @@ export function App({ authenticatedUser: currentUser, tenantId, branding, onLogo
                     projectId={selectedProjectId}
                     rooms={rooms}
                     positions={positions}
+                    sections={measurementSections}
                   />
                 )}
 
@@ -470,6 +534,7 @@ export function App({ authenticatedUser: currentUser, tenantId, branding, onLogo
                     rooms={rooms}
                     bookings={bookings}
                     alerts={alerts}
+                    sections={measurementSections}
                     currentUser={currentUser}
                   />
                 )}
@@ -493,6 +558,7 @@ export function App({ authenticatedUser: currentUser, tenantId, branding, onLogo
                   <AnalyticsView
                     positions={positions}
                     bookings={bookings}
+                    sections={measurementSections}
                   />
                 )}
 

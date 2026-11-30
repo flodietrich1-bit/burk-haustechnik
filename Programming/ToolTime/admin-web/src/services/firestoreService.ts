@@ -113,7 +113,7 @@ export function getLocalProjects(): Project[] {
 }
 
 // In-Memory Subscriber System for instant reactivity across all views
-type ProjectsCallback = (projects: Project[]) => void;
+type ProjectsCallback = (projects: Project[], isLoaded?: boolean) => void;
 type SingleProjectCallback = (project: Project | null) => void;
 type PositionsCallback = (positions: Position[]) => void;
 type RoomsCallback = (rooms: Room[]) => void;
@@ -153,10 +153,10 @@ export function getLocalPlans(projectId: string): PlanDocument[] {
   return [];
 }
 
-export function notifyProjectSubscribers(projects: Project[]) {
+export function notifyProjectSubscribers(projects: Project[], isLoaded: boolean = true) {
   projectSubscribers.forEach(cb => {
     try {
-      cb(projects);
+      cb(projects, isLoaded);
     } catch (e) {
       console.warn('Error in project subscriber:', e);
     }
@@ -247,7 +247,7 @@ export const MOCK_ADDENDUMS: Addendum[] = [];
 // Real-time Firestore Listeners with Local Pub/Sub Fallback
 
 // 1. Listen to all projects
-export function listenToProjects(callback: (projects: Project[]) => void, role: string = 'admin') {
+export function listenToProjects(callback: (projects: Project[], isLoaded?: boolean) => void, role: string = 'admin') {
   projectSubscribers.add(callback);
   if (role !== 'admin') {
     const tenantId = getActiveTenantId();
@@ -266,8 +266,8 @@ export function listenToProjects(callback: (projects: Project[]) => void, role: 
     const interval = window.setInterval(() => void refresh(), 30000);
     return () => { active = false; window.clearInterval(interval); projectSubscribers.delete(callback); };
   }
-  // Immediately deliver current cached state synchronously
-  callback(getLocalProjects());
+  // Immediately deliver current cached state synchronously (not yet authoritative from Firestore)
+  callback(getLocalProjects(), false);
 
   const colRef = collection(db, 'tenants', getActiveTenantId(), 'projects');
   const unsubFirestore = onSnapshot(colRef, (snap) => {

@@ -63,7 +63,7 @@ export const MaterialTable: React.FC<MaterialTableProps> = ({
     return Array.from(mergedMap.values());
   }, [positions, pendingExcelImports]);
 
-  const getPositionMetrics = useMaterialMetrics(rooms, bookings);
+  const getPositionMetrics = useMaterialMetrics(rooms, bookings, sections);
 
   const canEditCommercial = useMemo(() => {
     if (!currentUser) return true;
@@ -148,7 +148,7 @@ export const MaterialTable: React.FC<MaterialTableProps> = ({
   const overItems = useMemo(() => displayedPositions.filter(p => getPositionMetrics(p).deviationType === 'over').length, [displayedPositions, getPositionMetrics]);
   const underItems = useMemo(() => displayedPositions.filter(p => getPositionMetrics(p).deviationType === 'under').length, [displayedPositions, getPositionMetrics]);
   const totalValue = useMemo(() => {
-    return displayedPositions.reduce((acc, p) => acc + (getPositionMetrics(p).installed * (p.unitPriceVK ?? p.unitPrice ?? 0)), 0);
+    return displayedPositions.reduce((acc, p) => acc + (getPositionMetrics(p).submittedQty * (p.unitPriceVK ?? p.unitPrice ?? 0)), 0);
   }, [displayedPositions, getPositionMetrics]);
 
   const handleUpdateFields = async (positionId: string, updates: Partial<Position>) => {

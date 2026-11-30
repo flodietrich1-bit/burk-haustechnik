@@ -42,7 +42,11 @@ export const MeasurementSectionCard: React.FC<MeasurementSectionCardProps> = ({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-sm font-bold text-slate-900">{section.sectionTitle}</h3>
-              {isIncludedInAufmass ? (
+              {section.status === 'DRAFT' ? (
+                <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                  <span>⏳ Noch nicht eingereicht</span>
+                </span>
+              ) : isIncludedInAufmass ? (
                 <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
                   <CheckCircle2 className="w-3 h-3 text-emerald-600" />
                   <span>Abschnitt bereits im Aufmaß erfasst</span>
@@ -61,9 +65,9 @@ export const MeasurementSectionCard: React.FC<MeasurementSectionCardProps> = ({
               </span>
               <span className="flex items-center space-x-1">
                 <Calendar className="w-3.5 h-3.5" />
-                <span>{new Date(section.createdAt).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
+                <span>{new Date(section.status === 'DRAFT' ? (section.updatedAt || section.createdAt) : section.createdAt).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
               </span>
-              <span>• {section.items?.length || 0} Positionen verbucht</span>
+              <span>• {section.items?.length || 0} Positionen {section.status === 'DRAFT' ? 'erfasst' : 'verbucht'}</span>
               {section.photos?.length > 0 && <span>• {section.photos.length} Fotos</span>}
             </div>
           </div>
@@ -80,7 +84,7 @@ export const MeasurementSectionCard: React.FC<MeasurementSectionCardProps> = ({
                 <tr>
                   <th className="py-2.5 px-3 w-28">Pos-Nr</th>
                   <th className="py-2.5 px-3">Bezeichnung</th>
-                  <th className="py-2.5 px-3 w-24 text-right">Verbaute Menge</th>
+                  <th className="py-2.5 px-3 w-24 text-right">{section.status === 'DRAFT' ? 'Erfasste Menge' : 'Verbaute Menge'}</th>
                   <th className="py-2.5 px-3 w-32">Status</th>
                 </tr>
               </thead>

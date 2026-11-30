@@ -1,10 +1,12 @@
 import { useMemo } from 'react';
-import type { Position, Booking, Room } from '../../types';
+import type { Position, Booking, Room, MeasurementSection } from '../../types';
 import { getMaterialActualQty } from '../../services/firestoreService';
 
 export interface PositionMetrics {
   planned: number;
   installed: number;
+  submittedQty: number;
+  draftQty: number;
   delta: number;
   rest: number;
   stock: number;
@@ -15,7 +17,11 @@ export interface PositionMetrics {
   isOpen: boolean;
 }
 
-export function useMaterialMetrics(rooms: Room[] = [], bookings: Booking[] = []) {
+export function useMaterialMetrics(
+  rooms: Room[] = [],
+  bookings: Booking[] = [],
+  sections: MeasurementSection[] = []
+) {
   return useMemo(() => {
     return (pos: Position): PositionMetrics => {
       let roomInstalled = 0;
@@ -75,9 +81,38 @@ export function useMaterialMetrics(rooms: Room[] = [], bookings: Booking[] = [])
         });
       }
 
-      const installed = hasRoomMatches ? roomInstalled : Math.max(Number(pos.installedQty) || 0, standaloneBookingQty);
+      let submittedSectionQty = 0;
+      let draftQty = 0;
+      if (sections.length > 0) {
+        sections.forEach(sec => {
+          const isDraft = sec.status === 'DRAFT';
+          (sec.items || []).forEach(item => {
+            if (item.isUnplannedMaterial) return;
+            const matchesPos =
+              (item.lvItemId && item.lvItemId === pos.id) ||
+              (item.posNr && item.posNr === pos.posNr);
+            if (matchesPos) {
+              const q = Number(item.quantity) || 0;
+              if (q > 0) {
+                if (isDraft) {
+                  draftQty += q;
+                } else {
+                  submittedSectionQty += q;
+                }
+              }
+            }
+          });
+        });
+      }
+
+      const submittedQty = hasRoomMatches
+        ? roomInstalled
+        : Math.max(Number(pos.installedQty) || 0, standaloneBookingQty, submittedSectionQty);
+      const installed = submittedQty + draftQty;
       const planned = (hasRoomMatches && totalPlannedInRooms > 0) ? totalPlannedInRooms : (Number(pos.qty) || 0);
-      const rest = hasRoomMatches ? remainingNeeded : Math.max(0, planned - installed);
+      const rest = hasRoomMatches
+        ? Math.max(0, remainingNeeded - draftQty)
+        : Math.max(0, planned - installed);
       
       const gaebQty = Number(pos.qty) || 0;
       const initialStock = (pos.deliveredQty !== undefined && pos.deliveredQty !== null)
@@ -126,6 +161,8 @@ export function useMaterialMetrics(rooms: Room[] = [], bookings: Booking[] = [])
       return {
         planned,
         installed,
+        submittedQty,
+        draftQty,
         delta,
         rest,
         stock,
@@ -136,5 +173,5 @@ export function useMaterialMetrics(rooms: Room[] = [], bookings: Booking[] = [])
         isOpen
       };
     };
-  }, [rooms, bookings]);
+  }, [rooms, bookings, sections]);
 }

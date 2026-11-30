@@ -43,6 +43,12 @@ export const DeviationCard: React.FC<DeviationCardProps> = ({
 
             <span className="font-mono font-bold text-xs text-slate-800">{dev.posNr}</span>
 
+            {dev.isDraft && (
+              <span className="inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
+                ⏳ Noch nicht eingereicht
+              </span>
+            )}
+
             {dev.status === 'ACCEPTED_QUANTITY' && (
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
                 Als Mehrung übernommen

@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import type { Booking, Room, Position } from '../types';
+import type { Booking, Room, Position, MeasurementSection } from '../types';
 import { 
   Activity, User, MapPin, Search, AlertTriangle, CheckCircle2, Clock, Package, X, Eye
 } from 'lucide-react';
@@ -10,9 +10,10 @@ interface LiveFeedProps {
   projectId?: string;
   rooms: Room[];
   positions?: Position[];
+  sections?: MeasurementSection[];
 }
 
-export const LiveFeed: React.FC<LiveFeedProps> = ({ bookings, globalMaterialEvents = [], projectId, rooms, positions = [] }) => {
+export const LiveFeed: React.FC<LiveFeedProps> = ({ bookings, globalMaterialEvents = [], projectId, rooms, positions = [], sections = [] }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterType, setFilterType] = useState<'all' | 'alert' | 'regular' | 'completion'>('all');
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
@@ -44,12 +45,50 @@ export const LiveFeed: React.FC<LiveFeedProps> = ({ bookings, globalMaterialEven
       }
     });
 
+    // 3. Measurement Sections (DRAFT & SUBMITTED / APPROVED)
+    (sections || []).forEach(sec => {
+      if (projectId && sec.projectId && sec.projectId !== projectId) {
+        return;
+      }
+      const isDraft = sec.status === 'DRAFT';
+      const secTimestamp = isDraft ? (sec.updatedAt || sec.createdAt) : sec.createdAt;
+      const secTitle = sec.sectionTitle || (isDraft ? 'Live-Entwurf (noch nicht eingereicht)' : 'Aufmaß-Abschnitt');
+      (sec.items || []).forEach((item, idx) => {
+        const qty = Number(item.quantity) || 0;
+        if (qty <= 0) return;
+        const syntheticId = `sec_${sec.id}_${idx}_${item.lvItemId || item.posNr || 'item'}`;
+        if (merged.has(syntheticId)) return;
+        const syntheticBooking: Booking & Record<string, any> = {
+          id: syntheticId,
+          projectId: sec.projectId || projectId || '',
+          roomId: '',
+          roomName: secTitle,
+          positionId: item.lvItemId || '',
+          positionNr: item.isUnplannedMaterial ? 'Nicht im LV' : (item.posNr || ''),
+          positionName: item.customDescription || item.shortText || '',
+          quantity: qty,
+          qu: item.qu,
+          createdBy: sec.createdBy || 'Monteur',
+          createdAt: secTimestamp,
+          timestamp: secTimestamp,
+          note: sec.notes,
+          photoUrls: !isDraft ? (sec.photos || []).map(p => p.url).filter(Boolean) : [],
+          _isDraftSectionItem: isDraft,
+          _isSubmittedSectionItem: !isDraft,
+          _sectionStatus: sec.status,
+          _sectionTitle: secTitle,
+          _isUnplannedMaterial: Boolean(item.isUnplannedMaterial),
+        };
+        merged.set(syntheticId, syntheticBooking);
+      });
+    });
+
     return [...merged.values()].sort((a, b) => {
       const timeA = new Date(a.timestamp || a.createdAt || (a as any).syncedAt || 0).getTime() || 0;
       const timeB = new Date(b.timestamp || b.createdAt || (b as any).syncedAt || 0).getTime() || 0;
       return timeB - timeA;
     });
-  }, [bookings, globalMaterialEvents, projectId]);
+  }, [bookings, globalMaterialEvents, projectId, sections]);
 
   // Filtered bookings
   const filteredBookings = useMemo(() => {
@@ -202,6 +241,9 @@ export const LiveFeed: React.FC<LiveFeedProps> = ({ bookings, globalMaterialEven
             const isAlert = booking.type === 'over_consumption_alert' || (booking as any).isAlert || (booking as any).requestedTotal !== undefined;
             const isCompletion = booking.type === 'room_completion' || (booking as any).itemId === 'room_completion';
             const isWorkflow = booking.type === 'material_requested' || booking.type === 'commercial_decision';
+            const isDraft = Boolean((booking as any)._isDraftSectionItem);
+            const isSubmittedSection = Boolean((booking as any)._isSubmittedSectionItem);
+            const isUnplanned = Boolean((booking as any)._isUnplannedMaterial);
 
             const rawDate = booking.timestamp || booking.createdAt || (booking as any).syncedAt;
             const dateStr = rawDate 
@@ -224,7 +266,9 @@ export const LiveFeed: React.FC<LiveFeedProps> = ({ bookings, globalMaterialEven
                     ? 'border-red-300 bg-red-50/15 ring-1 ring-red-200/50' 
                     : isCompletion
                       ? 'border-emerald-300 bg-emerald-50/10 ring-1 ring-emerald-200/50'
-                      : 'border-slate-200'
+                      : isDraft
+                        ? 'border-amber-300 bg-amber-50/20'
+                        : 'border-slate-200'
                 }`}
               >
                 {/* Top Row: Monteur, Date/Time, Room, Quantity Badge */}
@@ -236,16 +280,28 @@ export const LiveFeed: React.FC<LiveFeedProps> = ({ bookings, globalMaterialEven
                         ? 'bg-red-100 text-red-700' 
                         : isCompletion 
                           ? 'bg-emerald-100 text-emerald-700' 
-                          : 'bg-blue-50 text-[#3B82C4]'
+                          : isDraft
+                            ? 'bg-amber-100 text-amber-700'
+                            : 'bg-blue-50 text-[#3B82C4]'
                     }`}>
                       {isAlert ? <AlertTriangle className="w-5 h-5" /> : <User className="w-5 h-5" />}
                     </div>
 
                     <div>
-                      <div className="flex items-center space-x-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="font-bold text-slate-900 text-sm">
                           {booking.createdBy || 'Monteur'}
                         </span>
+                        {isDraft && (
+                          <span className="inline-flex items-center text-[10px] font-bold text-amber-800 bg-amber-100 border border-amber-200 px-2 py-0.5 rounded-full">
+                            ⏳ Noch nicht eingereicht
+                          </span>
+                        )}
+                        {isSubmittedSection && (
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                            {(booking as any)._sectionStatus === 'APPROVED' ? 'Freigegeben' : 'Eingereicht'}
+                          </span>
+                        )}
                         {isAlert && (
                           <span className="text-[10px] font-black uppercase tracking-wider text-red-700 bg-red-100 border border-red-200 px-2 py-0.5 rounded-full">
                             Mehrverbrauch
@@ -290,7 +346,9 @@ export const LiveFeed: React.FC<LiveFeedProps> = ({ bookings, globalMaterialEven
                         ? 'bg-red-600 text-white' 
                         : isCompletion 
                           ? 'bg-emerald-600 text-white' 
-                          : 'bg-emerald-100 text-emerald-800'
+                          : isDraft
+                            ? 'bg-amber-100 text-amber-900 border border-amber-200'
+                            : 'bg-emerald-100 text-emerald-800'
                     }`}>
                       {isWorkflow ? `${booking.quantity} ${booking.qu || pos?.qu || 'Stk'}` : `+${booking.quantity} ${booking.qu || pos?.qu || 'Stk'}`}
                     </span>
@@ -301,8 +359,12 @@ export const LiveFeed: React.FC<LiveFeedProps> = ({ bookings, globalMaterialEven
                 <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="space-y-0.5">
                     <div className="flex items-center space-x-2 text-xs">
-                      <span className="font-mono font-bold text-[#3B82C4] bg-blue-50 px-2 py-0.5 rounded border border-blue-100">
-                        {isWorkflow ? 'Material' : `Pos. ${posNr}`}
+                      <span className={`font-mono font-bold px-2 py-0.5 rounded border ${
+                        isUnplanned
+                          ? 'text-rose-700 bg-rose-50 border-rose-200'
+                          : 'text-[#3B82C4] bg-blue-50 border-blue-100'
+                      }`}>
+                        {isWorkflow ? 'Material' : isUnplanned ? 'Nicht im LV' : `Pos. ${posNr}`}
                       </span>
                       <span className="font-bold text-slate-900 text-sm">
                         {matName}

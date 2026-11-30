@@ -22,6 +22,7 @@ export interface UnifiedDeviationItem {
   timestamp?: string;
   status: 'OPEN' | 'ACCEPTED_QUANTITY' | 'CREATED_ADDENDUM' | 'DISMISSED';
   positionId?: string;
+  isDraft?: boolean;
 }
 
 interface UnifiedDeviationsViewProps {
@@ -31,6 +32,7 @@ interface UnifiedDeviationsViewProps {
   rooms?: Room[];
   bookings?: Booking[];
   alerts?: Alert[];
+  sections?: MeasurementSection[];
   currentUser: User | null;
 }
 
@@ -41,16 +43,20 @@ export const UnifiedDeviationsView: React.FC<UnifiedDeviationsViewProps> = ({
   rooms = [],
   bookings = [],
   alerts = [],
+  sections: sectionsProp,
   currentUser
 }) => {
-  const [sections, setSections] = useState<MeasurementSection[]>([]);
+  const [localSections, setLocalSections] = useState<MeasurementSection[]>([]);
   const [actionStatusMap, setActionStatusMap] = useState<Record<string, 'ACCEPTED_QUANTITY' | 'CREATED_ADDENDUM' | 'DISMISSED'>>({});
   const [filterType, setFilterType] = useState<'all' | 'open' | 'resolved'>('open');
 
   useEffect(() => {
-    const unsub = subscribeMeasurementSections(projectId, setSections);
+    if (sectionsProp !== undefined) return;
+    const unsub = subscribeMeasurementSections(projectId, setLocalSections);
     return () => unsub();
-  }, [projectId]);
+  }, [projectId, sectionsProp]);
+
+  const sections = sectionsProp ?? localSections;
 
   const isLvMode = project?.measurementMode === 'LV_BASED';
 
@@ -88,11 +94,12 @@ export const UnifiedDeviationsView: React.FC<UnifiedDeviationsViewProps> = ({
       });
     }
 
-    // 2. LV Section-based deviations
+    // 2. LV Section-based deviations (unplanned materials + overconsumption incl. DRAFT)
     if (sections.length > 0) {
       sections.forEach(sec => {
+        const isDraft = sec.status === 'DRAFT';
         (sec.items || []).forEach((item, idx) => {
-          if (item.isUnplannedMaterial) {
+          if (item.isUnplannedMaterial && (Number(item.quantity) || 0) > 0) {
             const devId = `sec_unpl_${sec.id}_${idx}`;
             list.push({
               id: devId,
@@ -104,14 +111,88 @@ export const UnifiedDeviationsView: React.FC<UnifiedDeviationsViewProps> = ({
               actualQty: item.quantity,
               deltaQty: item.quantity,
               qu: item.qu || 'Stk',
-              reason: 'Vom Monteur als außerplanmäßig gemeldet',
+              reason: isDraft ? 'Vom Monteur im Live-Entwurf als außerplanmäßig erfasst' : 'Vom Monteur als außerplanmäßig gemeldet',
               monteurName: sec.createdBy,
-              timestamp: sec.createdAt,
+              timestamp: isDraft ? (sec.updatedAt || sec.createdAt) : sec.createdAt,
               status: actionStatusMap[devId] || 'OPEN',
-              positionId: item.lvItemId
+              positionId: item.lvItemId,
+              isDraft
             });
           }
         });
+      });
+    }
+
+    // 2b. LV Position overconsumption (bereits eingereicht + Entwurf > geplante Menge)
+    if (isLvMode || (sections.length > 0 && rooms.length === 0)) {
+      positions.forEach(pos => {
+        if (pos.isCancelled || pos.status === 'cancelled') return;
+        const planned = Number(pos.qty) || 0;
+
+        let submittedSectionQty = 0;
+        let draftQty = 0;
+        let lastDraftMonteur: string | undefined;
+        let lastTimestamp: string | undefined;
+
+        sections.forEach(sec => {
+          const isDraft = sec.status === 'DRAFT';
+          (sec.items || []).forEach(item => {
+            if (item.isUnplannedMaterial) return;
+            const matchesPos =
+              (item.lvItemId && item.lvItemId === pos.id) ||
+              (item.posNr && item.posNr === pos.posNr);
+            if (matchesPos) {
+              const q = Number(item.quantity) || 0;
+              if (q > 0) {
+                if (isDraft) {
+                  draftQty += q;
+                  lastDraftMonteur = sec.createdBy || lastDraftMonteur;
+                  lastTimestamp = sec.updatedAt || sec.createdAt || lastTimestamp;
+                } else {
+                  submittedSectionQty += q;
+                  lastTimestamp = lastTimestamp || sec.createdAt;
+                }
+              }
+            }
+          });
+        });
+
+        let standaloneBookingQty = 0;
+        bookings.forEach(b => {
+          const posId = b.positionId || (b as any).itemId;
+          const posNr = b.positionNr || (b as any).itemOz;
+          if (posId === pos.id || (posNr && posNr === pos.posNr)) {
+            standaloneBookingQty += Number(b.quantity) || 0;
+          }
+        });
+
+        const submittedTotal = Math.max(Number(pos.installedQty) || 0, standaloneBookingQty, submittedSectionQty);
+        const totalActual = submittedTotal + draftQty;
+        const diff = totalActual - planned;
+
+        if (diff > 0) {
+          const devId = `lv_over_${pos.id}`;
+          const qu = pos.qu || 'Stk';
+          list.push({
+            id: devId,
+            type: 'OVERCONSUMPTION',
+            posNr: pos.displayCode || pos.posNr,
+            title: pos.officialTitle || pos.shortText,
+            locationLabel: draftQty > 0 ? 'LV-Aufmaß (inkl. Live-Entwurf)' : 'LV-Aufmaß',
+            plannedQty: planned,
+            actualQty: totalActual,
+            deltaQty: diff,
+            qu,
+            reason: draftQty > 0
+              ? `Bereits eingereicht: ${submittedTotal} ${qu} + Entwurf: ${draftQty} ${qu} (Plan: ${planned} ${qu})`
+              : `Bereits verbaut/eingereicht: ${submittedTotal} ${qu} (Plan: ${planned} ${qu})`,
+            monteurName: lastDraftMonteur,
+            timestamp: lastTimestamp,
+            status: actionStatusMap[devId] || 'OPEN',
+            positionId: pos.id,
+            isDraft: draftQty > 0
+          });
+        }
       });
     }
 
@@ -139,7 +220,7 @@ export const UnifiedDeviationsView: React.FC<UnifiedDeviationsViewProps> = ({
     });
 
     return list;
-  }, [rooms, sections, alerts, bookings, isLvMode, actionStatusMap]);
+  }, [rooms, sections, alerts, bookings, positions, isLvMode, actionStatusMap]);
 
   // Action 1: Als Mengenmehrung übernehmen
   const handleAcceptQuantity = async (dev: UnifiedDeviationItem) => {
@@ -252,7 +333,7 @@ export const UnifiedDeviationsView: React.FC<UnifiedDeviationsViewProps> = ({
             <DeviationCard
               key={dev.id}
               dev={dev}
-              canManage={canManage}
+              canManage={canManage && !dev.isDraft}
               onAcceptQuantity={handleAcceptQuantity}
               onCreateAddendum={handleCreateAddendum}
               onDismiss={handleDismiss}

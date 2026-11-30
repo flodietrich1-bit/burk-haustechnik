@@ -72,10 +72,10 @@ export const MeasurementSectionsView: React.FC<MeasurementSectionsViewProps> = (
             <span className="text-xs text-slate-400">• Keine Räume erforderlich</span>
           </div>
           <h2 className="text-xl font-black text-slate-900 tracking-tight mt-1">
-            Eingereichte Aufmaß-Abschnitte (Warenkörbe)
+            Aufmaß-Abschnitte und Live-Entwürfe
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Chronologische Liste aller eingereichten Abschnitte mit Fotos. Noch nicht erfasste Abschnitte fließen automatisch ins nächste Aufmaß ein.
+            Live-Entwürfe sind noch nicht eingereicht. Nur eingereichte Abschnitte fließen ins nächste Aufmaß ein.
           </p>
         </div>
 

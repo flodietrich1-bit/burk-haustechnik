@@ -462,6 +462,7 @@ export function calculateAufmassSnapshot(
 
   // 1b. Integrate Measurement Sections (Aufmaß-Abschnitte vom Monteur / Bauleiter)
   sections.forEach(sec => {
+    if (sec.status === 'DRAFT') return;
     const secTime = sec.createdAt ? new Date(sec.createdAt).getTime() : 0;
     if (secTime > toDateEndTimestamp) return;
     const inPeriod = !secTime || (secTime >= fromDateStartTimestamp && secTime <= toDateEndTimestamp);

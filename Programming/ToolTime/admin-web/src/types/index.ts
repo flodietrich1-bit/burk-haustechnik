@@ -184,12 +184,13 @@ export interface MeasurementSection {
   id: string;
   projectId: string;
   createdAt: string;
+  updatedAt?: string;
   createdBy: string;
   createdByUid?: string;
   sectionTitle: string; // z. B. "KW 48 UG Trinkwasserbereitung"
   items: MeasurementSectionItem[];
   photos: MeasurementSectionPhoto[];
-  status: 'SUBMITTED' | 'APPROVED';
+  status: 'DRAFT' | 'SUBMITTED' | 'APPROVED';
   approvedAt?: string;
   approvedBy?: string;
   notes?: string;
