@@ -10,12 +10,13 @@ UI languages: German (base), Romanian, Polish, Croatian [code: `i18n.js`].
 
 ## 2. Current Status
 
-- App version `v2.69` (`src/constants/version.js`) [code]. iOS native `buildNumber: "13"` (EAS remote) / `"10"` in `app.json` [config].
+- App version `v2.70` (`src/constants/version.js`) [code]. iOS native `buildNumber: "13"` (EAS remote) / `"10"` in `app.json` [config].
 - Implemented [code]:
   - **15-Sekunden-Sync bei Änderungen & Live-Entwurf (`DRAFT`):**
     - `App.js`: Hintergrund-Sync läuft alle 15 Sekunden und synchronisiert **nur**, wenn `delta.hasLocalDelta` true ist (inkl. `hasDirtyLvDraft`).
     - `storageService.js` & `syncService.js`: Änderungen am LV-Warenkorb (`lvCart`) setzen `lv_cart_dirty`; beim Sync wird ein zentraler `DRAFT`-Container `measurement_sections/draft_{uid}` (`status: 'DRAFT'`) in Firestore aktualisiert bzw. beim verbindlichen Einreichen (`SUBMITTED`) wieder gelöscht.
     - `Header.jsx`: Grünes WLAN-Symbol entfernt; zeigt nun immer das Sync-Pfeil-Icon, das sich ausschließlich während aktiver Synchronisation dreht.
+  - **Sync-Fehler im LV-Entwurf behoben (v2.70):** Der DRAFT-Push in `syncService.js` prüft `localDelta.hasDirtyLvDraft`. Das vorherige `delta.hasDirtyLvDraft` verwies auf eine nicht definierte Variable und löste beim manuellen Sync die Meldung „Property 'delta' doesn't exist“ aus [code]. Geräte- und Firestore-Ende-zu-Ende-Prüfung: Unknown / needs confirmation.
 - Implemented [code]:
   - **Filterung ausgeblendeter & gestrichener Positionen (`hiddenForMonteur === true || isCancelled === true || status === 'cancelled'`):**
     - App liest aus `tenants/{tenantId}/projects/{projectId}/positions` (Delta-Sync in `syncService.js`).
@@ -117,7 +118,7 @@ No README, no tests, no CI config, no `.env` files in the repo.
 
 ## 11. Deployment
 
-App distributed through Expo/EAS (project owner `vibe-factory-gmbh`), updates checked on every production start (`Updates.checkForUpdateAsync` then `reloadAsync`) [code]. `runtimeVersion` policy `appVersion` with `app.json` version `1.0.0` means OTA updates target all builds with runtime `1.0.0` [config]. Store builds / EAS build config: Unknown / needs confirmation. Admin web is hosted via Firebase (`ToolTime/firebase.json`: App Hosting rootDir `admin-web`, Hosting `admin-web/dist`) [config of sibling repo].
+App distributed through Expo/EAS (project owner `vibe-factory-gmbh`), updates checked on every production start (`Updates.checkForUpdateAsync` then `reloadAsync`) [code]. `runtimeVersion` policy `appVersion` with `app.json` version `1.0.0` means OTA updates target all builds with runtime `1.0.0` [config]. EAS channel `production` maps to update branch `preview` as checked with `eas channel:view production` on 2026-11-30 [EAS]. Admin web is hosted via Firebase (`ToolTime/firebase.json`: App Hosting rootDir `admin-web`, Hosting `admin-web/dist`) [config of sibling repo].
 
 ## 12. Important Design Decisions
 
@@ -148,9 +149,11 @@ Confirmed from code:
 
 Suspected / unverified: see "suspected" markers above. The prior unplanned-reason validation discrepancy is fixed in v2.43; device behavior remains unverified. Full-screen room completion modal, room-list/header layout including v2.44 status/sync icon and v2.45 KPI-card removal, and v2.42 unplanned-card ordering in Expo Go on a real device: Unknown / needs confirmation.
 Slider-Drag in Raum- und LV-Materialkarten nach v2.68 auf einem Gerät: Unknown / needs confirmation.
+LV-DRAFT-Sync in v2.69 scheiterte bei schmutzigem Entwurf an einem nicht definierten `delta`; der Quellcodefehler ist in v2.70 korrigiert. Firestore-Ergebnis auf einem Gerät: Unknown / needs confirmation.
 
 ## 14. Current Work / Open Tasks
 
+- Verify v2.70 LV draft and submitted section arrival in Firestore/admin web after the TestFlight app receives the OTA update; do not clear local app data while pending changes exist.
 - v2.68 addresses the reported material slider drag issue in the shared progress bar. iOS build 12 was uploaded to App Store Connect; Apple processing and touch behavior on an actual iOS/Android device still need confirmation, including scrolling beside the slider.
 - v2.45 removes the “Wöchentliches Aufmaß” KPI card from the room overview. Device layout still needs confirmation in Expo Go.
 - No documented backlog. Open tasks: Unknown / needs confirmation (ask the owner). Do not invent requirements.
@@ -158,6 +161,7 @@ Slider-Drag in Raum- und LV-Materialkarten nach v2.68 auf einem Gerät: Unknown 
 ## 15. Recent Relevant Changes
 
 [git] Latest first:
+- 2026-11-30 v2.70: Corrected LV DRAFT sync guard from undefined `delta` to `localDelta`; version bumped. iOS export passed; Expo Doctor 19/20 due to existing Expo package version mismatches. On-device sync still needs confirmation.
 - 2026-11-29 v2.68: Slider responder capture added and interactive touch target raised to 44 px in `ProgressBar.jsx`; no data or sync changes. iOS export passed; Expo Doctor reports 19/20 because three installed Expo packages are below SDK 58 expected versions. EAS iOS production build 12 (`26767190-e1bf-4cea-a792-e944edf62d52`) succeeded and submission (`bd00ea10-7bbc-4f5c-a03f-6504f13c39e4`) uploaded to App Store Connect; Apple processing and device drag behavior still unverified.
 - 2026-11-16 v2.53: Vergrößerte Touchflächen für Plus/Minus-Buttons (`46x48px` Touchfläche, `hitSlop`), fester stabiler Breiten-Container für den Stepper-Pill (`width: 172px`, verhindert Größenänderungen/Zittern beim Slider-Ziehen), Antippen der Zahl zur genauen Tastatur-Eingabe nun auch bei Stückzahlen (Komma-Taste bei Stückzahlen deaktiviert). App-Anzeigeversion v2.53.
 - 2026-11-16 v2.52: Redesign der Materialkarte in der Raumansicht: Entfernen der mittleren Spalte („VERFÜGBAR“), Sublabels („Raum“, „In Raum“) und Trennlinien. Klares 2-Spalten-Layout mit GEPLANT (links) und integriertem Stepper-Pill `[ − | VERBAUT +X m | + ]` (rechts). Durchgehender dezent grüner Balken („Noch übrig: {geplant - verbaut} m“) als unterer Abschluss der Mengen-Box. Mehr Abstand nach oben zum Fortschrittsbalken und reduziertes unteres Padding der Kachel. Stepper-Rundungslogik auf die nächste volle Ganzzahl (z. B. 15,7 -> `+` -> 16,0; 15,7 -> `−` -> 15,0). App-Anzeigeversion v2.52.
@@ -203,6 +207,11 @@ Slider-Drag in Raum- und LV-Materialkarten nach v2.68 auf einem Gerät: Unknown 
 - `dist/` and `.expo/` are generated; ignore them.
 
 ## 18. Last Updated
+
+- **2026-11-30 (v2.70)**
+  - **Ziel / Anlass:** Screenshot zeigte „Sync-Fehler: Property 'delta' doesn't exist“ beim LV-Aufmaß.
+  - **Änderungen:** Vorhandene, noch nicht committete Korrektur in `syncService.js` geprüft und übernommen (`localDelta.hasDirtyLvDraft` statt `delta.hasDirtyLvDraft`); `APP_VERSION` auf `v2.70`.
+  - **Verifikation:** `EXPO_NO_TELEMETRY=1 npx expo export --platform ios` erfolgreich (823 Module); Metro mit `npm start -- --offline --port 8099` gestartet und beendet; `npx expo-doctor` 19/20 wegen bereits vorhandener Versionsabweichungen bei `expo`, `expo-file-system`, `expo-updates`. Geräte- und Firestore-Prüfung ausstehend.
 
 - **2026-11-29 (v2.69)**
   - **Ziel / Anlass:** 15-Sekunden-Hintergrund-Sync nur bei Änderungen (inkl. Live-Entwurf `DRAFT` für LV-Warenkorb) und reines Sync-Icon im Header statt grünem WLAN-Symbol.

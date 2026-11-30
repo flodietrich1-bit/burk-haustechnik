@@ -573,7 +573,7 @@ export async function syncBookings({
       }
 
       // 1c. Push live LV Cart DRAFT (every 15s when dirty) so Web-Cockpit sees live progress
-      if (delta.hasDirtyLvDraft) {
+      if (localDelta.hasDirtyLvDraft) {
         try {
           const draftCart = await getLvCartDraft(projectId);
           const draftId = `draft_${currentUid}`;
