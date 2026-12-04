@@ -26,6 +26,7 @@ interface Invitation {
   projectName?: string | null;
   createdAt?: string;
   expiresAt?: string;
+  hasRecoverableCode?: boolean;
 }
 interface InvitationResult { inviteId: string; shortCode: string; qrDataUrl: string; webInviteUrl?: string; pdfBase64: string; emailSent: boolean; emailError?: string | null; }
 const roleLabels: Record<Role, string> = { admin: 'Administrator', bauleiter: 'Projektleiter', kaufmaennisch: 'Kaufmann', monteur: 'Monteur' };
@@ -115,6 +116,14 @@ export function TenantMembersView({ tenantId, projects }: { tenantId: string; pr
     } finally {
       setBusy(false);
     }
+  }
+  async function showCode(invitation: Invitation) {
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const data = await api<InvitationResult>(`/tenants/${tenantId}/invites/${invitation.id}/code`);
+      setResult(data); setResultRole(invitation.role); setResultEmail(invitation.email || ''); setModalOpen(true);
+    } catch (e) { setError(e instanceof Error ? `Code konnte nicht geladen werden: ${e.message}` : 'Code konnte nicht geladen werden.'); }
+    finally { setBusy(false); }
   }
   async function resend(invitation: Invitation) {
     setBusy(true); setError(''); setNotice('');
@@ -611,6 +620,7 @@ export function TenantMembersView({ tenantId, projects }: { tenantId: string; pr
               const isPending = invitation.status === 'pending';
               const isRedeemed = invitation.status === 'redeemed';
               const isRevoked = invitation.status === 'revoked';
+              const isExpired = Boolean(invitation.expiresAt && new Date(invitation.expiresAt) <= new Date());
 
               return (
                 <tr key={invitation.id} className="hover:bg-slate-50/60 transition-colors">
@@ -660,13 +670,24 @@ export function TenantMembersView({ tenantId, projects }: { tenantId: string; pr
                   </td>
                   <td className="py-3 px-4 text-right">
                     <div className="flex items-center justify-end gap-3">
-                      {isPending && invitation.email && (
+                      {isPending && !isExpired && invitation.hasRecoverableCode && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void showCode(invitation)}
+                          className="cursor-pointer text-xs font-semibold text-slate-700 hover:underline disabled:opacity-50"
+                          title="Bestehenden QR-Code und Aktivierungscode erneut anzeigen"
+                        >
+                          Code anzeigen
+                        </button>
+                      )}
+                      {isPending && (
                         <button
                           type="button"
                           disabled={busy}
                           onClick={() => void resend(invitation)}
-                          className="cursor-pointer text-xs font-semibold text-[#7E3FE6] hover:underline"
-                          title="Einladung erneut per E-Mail versenden"
+                          className="cursor-pointer text-xs font-semibold text-[#7E3FE6] hover:underline disabled:opacity-50"
+                          title="Neue Einladung und neuen QR-Code erstellen (alter Code wird ungültig)"
                         >
                           Erneut einladen
                         </button>

@@ -17,7 +17,7 @@ const languages: Array<{ code: 'de' | 'ro' | 'pl' | 'hr'; label: string; flag: s
   { code: 'hr', label: 'Kroatisch (Hrvatski)', flag: '🇭🇷' },
 ];
 interface Project { id: string; name: string; }
-interface Invite { id: string; displayName: string; email?: string; role: Role; defaultLanguage?: 'de' | 'ro' | 'pl' | 'hr'; status: string; emailSent?: boolean; emailError?: string | null; expiresAt?: string; assignedProjectIds?: string[]; projectId?: string | null; projectName?: string | null; }
+interface Invite { id: string; displayName: string; email?: string; role: Role; defaultLanguage?: 'de' | 'ro' | 'pl' | 'hr'; status: string; emailSent?: boolean; emailError?: string | null; expiresAt?: string; assignedProjectIds?: string[]; projectId?: string | null; projectName?: string | null; hasRecoverableCode?: boolean; }
 interface InviteResult { inviteId: string; qrToken: string; shortCode: string; qrDataUrl: string; webInviteUrl?: string; pdfBase64: string; emailSent: boolean; emailError?: string | null; }
 
 const roles: Array<{ id: Role; label: string; help: string }> = [
@@ -217,7 +217,15 @@ export function TenantDetailPage() {
     }
   }
   async function revoke(id: string) { try { await api(`/tenants/${tenantId}/invites/${id}/revoke`, { method: 'POST' }); await load(); } catch (e) { setError(message(e, 'Widerrufen fehlgeschlagen.')); } }
-  async function resend(id: string) { setBusy(true); setError(''); try { const data = await api<InviteResult>(`/tenants/${tenantId}/invites/${id}/resend`, { method: 'POST' }); const item = invites.find(invite => invite.id === id); setInviteRole(item?.role || inviteRole || 'admin'); setName(item?.displayName || displayName); setEmail(item?.email || email); setResult(data); setInviteNotice(''); await load(); } catch (e) { setError(message(e, 'Neuversand fehlgeschlagen.')); } finally { setBusy(false); } }
+  async function showCode(item: Invite) {
+    setBusy(true); setError('');
+    try {
+      const data = await api<InviteResult>(`/tenants/${tenantId}/invites/${item.id}/code`);
+      setInviteRole(item.role); setName(item.displayName); setEmail(item.email || ''); setResult(data); setInviteNotice('');
+    } catch (e) { setError(message(e, 'Einladungscode konnte nicht geladen werden.')); }
+    finally { setBusy(false); }
+  }
+  async function resend(id: string) { setBusy(true); setError(''); try { const data = await api<InviteResult>(`/tenants/${tenantId}/invites/${id}/resend`, { method: 'POST' }); const item = invites.find(invite => invite.id === id); setInviteRole(item?.role || inviteRole || 'admin'); setName(item?.displayName || ''); setEmail(item?.email || ''); setResult(data); setInviteNotice(''); await load(); } catch (e) { setError(message(e, 'Neuversand fehlgeschlagen.')); } finally { setBusy(false); } }
   function invitePdf(): Blob | null { if (!result) return null; const bytes = Uint8Array.from(atob(result.pdfBase64), char => char.charCodeAt(0)); return new Blob([bytes], { type: 'application/pdf' }); }
   function downloadPdf() { const pdf = invitePdf(); if (!pdf) return; const url = URL.createObjectURL(pdf); const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'P12-Aufmass-Einladung.pdf'; anchor.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000); }
   function activationLink() { const companyPath = encodeURIComponent((tenant?.publicSlug || tenant?.slug || tenantId).toUpperCase()); return result ? result.webInviteUrl || `${window.location.origin}/${companyPath}/invite?token=${encodeURIComponent(result.qrToken)}&Firma=${companyPath}` : ''; }
@@ -368,6 +376,7 @@ export function TenantDetailPage() {
                 const isPending = item.status === 'pending';
                 const isRedeemed = item.status === 'redeemed';
                 const isRevoked = item.status === 'revoked';
+                const isExpired = Boolean(item.expiresAt && new Date(item.expiresAt) <= new Date());
 
                 return (
                   <tr key={item.id} className="border-t hover:bg-[#FAF8FE] transition-colors">
@@ -412,12 +421,24 @@ export function TenantDetailPage() {
                     <td>{item.expiresAt ? new Date(item.expiresAt).toLocaleDateString('de-DE') : '–'}</td>
                     <td className="p-4 text-right">
                       <div className="flex items-center justify-end gap-3">
-                        {isPending && item.email && (
+                        {isPending && !isExpired && item.hasRecoverableCode && (
                           <button
                             type="button"
+                            disabled={busy}
+                            onClick={() => void showCode(item)}
+                            className="cursor-pointer text-xs font-semibold text-[#1F1A4D] hover:underline disabled:opacity-50"
+                            title="Bestehenden QR-Code und Aktivierungscode erneut anzeigen"
+                          >
+                            Code anzeigen
+                          </button>
+                        )}
+                        {isPending && (
+                          <button
+                            type="button"
+                            disabled={busy}
                             onClick={() => void resend(item.id)}
-                            className="cursor-pointer text-xs font-semibold text-[#7E3FE6] hover:underline"
-                            title="Einladung erneut senden"
+                            className="cursor-pointer text-xs font-semibold text-[#7E3FE6] hover:underline disabled:opacity-50"
+                            title="Neue Einladung und neuen QR-Code erstellen (alter Code wird ungültig)"
                           >
                             Erneut einladen
                           </button>
@@ -425,8 +446,9 @@ export function TenantDetailPage() {
                         {isPending && (
                           <button
                             type="button"
+                            disabled={busy}
                             onClick={() => void revoke(item.id)}
-                            className="cursor-pointer text-xs font-semibold text-amber-700 hover:underline"
+                            className="cursor-pointer text-xs font-semibold text-amber-700 hover:underline disabled:opacity-50"
                             title="Einladung widerrufen"
                           >
                             Widerrufen
@@ -434,8 +456,9 @@ export function TenantDetailPage() {
                         )}
                         <button
                           type="button"
+                          disabled={busy}
                           onClick={() => void deleteInvite(item.id, item.displayName)}
-                          className="cursor-pointer text-xs font-semibold text-red-600 hover:underline"
+                          className="cursor-pointer text-xs font-semibold text-red-600 hover:underline disabled:opacity-50"
                           title="Einladung manuell löschen"
                         >
                           Löschen

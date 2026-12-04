@@ -15,6 +15,38 @@ function hmac(value) {
   return crypto.createHmac('sha256', inviteSecret()).update(value).digest('hex');
 }
 
+function payloadKey() {
+  return crypto.createHash('sha256').update(`invite-payload:${inviteSecret()}`).digest();
+}
+
+export function encryptInvitePayload({ shortCode, qrToken }) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', payloadKey(), iv);
+  const plaintext = JSON.stringify({ shortCode, qrToken });
+  const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `v1:${iv.toString('base64url')}:${tag.toString('base64url')}:${encrypted.toString('base64url')}`;
+}
+
+export function decryptInvitePayload(token) {
+  if (typeof token !== 'string' || !token.startsWith('v1:')) return null;
+  const parts = token.split(':');
+  if (parts.length !== 4) return null;
+  try {
+    const iv = Buffer.from(parts[1], 'base64url');
+    const tag = Buffer.from(parts[2], 'base64url');
+    const encrypted = Buffer.from(parts[3], 'base64url');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', payloadKey(), iv);
+    decipher.setAuthTag(tag);
+    const plaintext = Buffer.concat([decipher.update(encrypted), decipher.final()]).toString('utf8');
+    const parsed = JSON.parse(plaintext);
+    if (!parsed?.shortCode || !parsed?.qrToken) return null;
+    return { shortCode: String(parsed.shortCode), qrToken: String(parsed.qrToken) };
+  } catch {
+    return null;
+  }
+}
+
 function randomCode() {
   const bytes = crypto.randomBytes(6);
   return Array.from(bytes, value => CODE_ALPHABET[value % CODE_ALPHABET.length]).join('');
@@ -78,6 +110,8 @@ export async function createInvite({ tenantId, actorUid, input }) {
     } catch (_) {}
   }
 
+  const formattedShortCode = formatShortCode(shortCode);
+
   const invite = {
     displayName: String(input.displayName || '').trim(),
     emailNormalized: input.email ? String(input.email).trim().toLowerCase() : null,
@@ -89,6 +123,7 @@ export async function createInvite({ tenantId, actorUid, input }) {
     status: 'pending', generation, sendCount: 0,
     shortCodeHash: lookupHash,
     qrTokenHash: hmac(`qr:${qrToken}`),
+    encryptedPayload: encryptInvitePayload({ shortCode: formattedShortCode, qrToken }),
     createdByUid: actorUid,
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),
@@ -101,7 +136,7 @@ export async function createInvite({ tenantId, actorUid, input }) {
   batch.create(adminDb.doc(`inviteQrIndex/${invite.qrTokenHash}`), { tenantId, inviteId: inviteRef.id, generation });
   await batch.commit();
 
-  return { inviteId: inviteRef.id, shortCode: formatShortCode(shortCode), qrToken, expiresAt: expiresAt.toISOString() };
+  return { inviteId: inviteRef.id, shortCode: formattedShortCode, qrToken, expiresAt: expiresAt.toISOString() };
 }
 
 export async function cleanupRedeemedInvites(tenantId) {
@@ -218,7 +253,7 @@ export async function redeemInvite({ code, qrToken, installationId, password, we
       createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
     }, { merge: true });
     if (deviceRef) batch.set(deviceRef, { status: 'active', activatedAt: FieldValue.serverTimestamp(), lastSeenAt: FieldValue.serverTimestamp() });
-    batch.update(inviteRef, { status: 'redeemed', redeemedAt: FieldValue.serverTimestamp(), redeemedByUid: user.uid, updatedAt: FieldValue.serverTimestamp() });
+    batch.update(inviteRef, { status: 'redeemed', redeemedAt: FieldValue.serverTimestamp(), redeemedByUid: user.uid, encryptedPayload: FieldValue.delete(), updatedAt: FieldValue.serverTimestamp() });
     batch.delete(adminDb.doc(`inviteCodeIndex/${inviteData.shortCodeHash}`));
     batch.delete(adminDb.doc(`inviteQrIndex/${inviteData.qrTokenHash}`));
     await batch.commit();

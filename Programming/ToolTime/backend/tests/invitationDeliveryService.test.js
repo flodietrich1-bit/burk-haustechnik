@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { prepareInvitationDelivery } from '../services/invitationDeliveryService.js';
+import { buildInvitationArtifacts, prepareInvitationDelivery } from '../services/invitationDeliveryService.js';
+import { encryptInvitePayload, decryptInvitePayload } from '../services/inviteService.js';
 
 test('invitation includes branded link and generated PDF in the outgoing email', async () => {
   let outgoing;
@@ -53,5 +54,36 @@ test('failed email leaves invitation details available for manual delivery', asy
     assert.ok(invitation.webInviteUrl);
   } finally {
     console.error = originalError;
+  }
+});
+
+test('buildInvitationArtifacts generates QR code and PDF without sending email', async () => {
+  const artifacts = await buildInvitationArtifacts({
+    tenantName: 'Burk Haustechnik',
+    tenantSlug: 'burk',
+    webBaseUrl: 'http://localhost:5173',
+    displayName: 'Apple Tester',
+    role: 'monteur',
+    shortCode: 'AB-C234',
+    qrToken: 'sample-token',
+  });
+  assert.ok(artifacts.qrDataUrl.startsWith('data:image/png;base64,'));
+  assert.equal(artifacts.webInviteUrl, null);
+  assert.equal(artifacts.pdf.subarray(0, 4).toString(), '%PDF');
+  assert.equal(artifacts.pdfBase64, artifacts.pdf.toString('base64'));
+});
+
+test('encryptInvitePayload and decryptInvitePayload round-trip and reject tampering', () => {
+  const previous = process.env.INVITE_HMAC_SECRET;
+  process.env.INVITE_HMAC_SECRET = 'test-secret-with-more-than-thirty-two-characters';
+  try {
+    const encrypted = encryptInvitePayload({ shortCode: 'AB-C234', qrToken: 'qr-token-123' });
+    assert.ok(encrypted.startsWith('v1:'));
+    assert.deepEqual(decryptInvitePayload(encrypted), { shortCode: 'AB-C234', qrToken: 'qr-token-123' });
+    assert.equal(decryptInvitePayload(`${encrypted}tampered`), null);
+    assert.equal(decryptInvitePayload(null), null);
+  } finally {
+    if (previous === undefined) delete process.env.INVITE_HMAC_SECRET;
+    else process.env.INVITE_HMAC_SECRET = previous;
   }
 });

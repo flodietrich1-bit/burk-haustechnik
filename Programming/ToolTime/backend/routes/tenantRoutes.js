@@ -3,8 +3,8 @@ import { randomBytes } from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminAuth, adminDb, adminStorage } from '../adminFirebase.js';
 import { authenticateFirebaseUser, requireSuperadmin, requireTenantRole } from '../middleware/auth.js';
-import { createInvite, cleanupRedeemedInvites } from '../services/inviteService.js';
-import { prepareInvitationDelivery } from '../services/invitationDeliveryService.js';
+import { createInvite, cleanupRedeemedInvites, decryptInvitePayload } from '../services/inviteService.js';
+import { buildInvitationArtifacts, prepareInvitationDelivery } from '../services/invitationDeliveryService.js';
 import { sendEmail } from '../services/emailService.js';
 import { generateAufmassPdf } from '../aufmassPdfService.js';
 import { ensurePublicSlug, publicSlugForName } from '../services/publicTenantService.js';
@@ -700,8 +700,48 @@ tenantRouter.get('/:tenantId/invites', requireTenantRole('admin'), async (req, r
       expiresAt: data.expiresAt?.toDate?.().toISOString(),
       createdAt: data.createdAt?.toDate?.().toISOString(),
       redeemedAt: data.redeemedAt?.toDate?.().toISOString(),
+      hasRecoverableCode: Boolean(data.encryptedPayload),
     };
   }));
+});
+
+tenantRouter.get('/:tenantId/invites/:inviteId/code', requireTenantRole('admin'), async (req, res) => {
+  const ref = adminDb.doc(`tenants/${req.params.tenantId}/invites/${req.params.inviteId}`);
+  const snap = await ref.get();
+  if (!snap.exists) return res.status(404).json({ code: 'INVITE_NOT_FOUND' });
+  const invite = snap.data();
+  const isExpired = !invite.expiresAt?.toDate || invite.expiresAt.toDate() <= new Date();
+  if (invite.status !== 'pending' || isExpired) {
+    return res.status(409).json({ code: 'INVITE_NOT_ACTIVE' });
+  }
+  const payload = decryptInvitePayload(invite.encryptedPayload);
+  if (!payload) {
+    return res.status(409).json({ code: 'INVITE_CODE_UNAVAILABLE' });
+  }
+  const tenantRef = adminDb.doc(`tenants/${req.params.tenantId}`);
+  const tenantSlug = await ensurePublicSlug(tenantRef);
+  const tenant = (await tenantRef.get()).data();
+  const artifacts = await buildInvitationArtifacts({
+    tenantName: tenant?.name || req.params.tenantId,
+    tenantSlug,
+    webBaseUrl: process.env.NODE_ENV === 'production' ? undefined : req.get('origin'),
+    displayName: invite.displayName,
+    role: invite.role,
+    shortCode: payload.shortCode,
+    qrToken: payload.qrToken,
+    isSystemAdmin: req.auth.platformRole === 'superadmin',
+  });
+  res.json({
+    inviteId: snap.id,
+    shortCode: payload.shortCode,
+    qrToken: payload.qrToken,
+    qrDataUrl: artifacts.qrDataUrl,
+    webInviteUrl: artifacts.webInviteUrl,
+    pdfBase64: artifacts.pdfBase64,
+    expiresAt: invite.expiresAt.toDate().toISOString(),
+    emailSent: false,
+    emailError: null,
+  });
 });
 
 tenantRouter.post('/:tenantId/invites/cleanup', requireTenantRole('admin'), async (req, res) => {
@@ -727,7 +767,7 @@ tenantRouter.post('/:tenantId/invites/:inviteId/revoke', requireTenantRole('admi
   const snap = await ref.get(); const invite = snap.data();
   if (!snap.exists || invite.status === 'redeemed') return res.status(409).json({ code: 'INVITE_NOT_REVOCABLE' });
   const batch = adminDb.batch();
-  batch.update(ref, { status: 'revoked', revokedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+  batch.update(ref, { status: 'revoked', revokedAt: FieldValue.serverTimestamp(), encryptedPayload: FieldValue.delete(), updatedAt: FieldValue.serverTimestamp() });
   if (invite.shortCodeHash) batch.delete(adminDb.doc(`inviteCodeIndex/${invite.shortCodeHash}`));
   if (invite.qrTokenHash) batch.delete(adminDb.doc(`inviteQrIndex/${invite.qrTokenHash}`));
   await batch.commit(); res.json({ success: true });
@@ -738,7 +778,7 @@ tenantRouter.post('/:tenantId/invites/:inviteId/resend', requireTenantRole('admi
   const oldSnap = await oldRef.get(); const old = oldSnap.data();
   if (!oldSnap.exists || old.status === 'redeemed') return res.status(409).json({ code: 'INVITE_NOT_RESENDABLE' });
   const revokeBatch = adminDb.batch();
-  revokeBatch.update(oldRef, { status: 'revoked', revokedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+  revokeBatch.update(oldRef, { status: 'revoked', revokedAt: FieldValue.serverTimestamp(), encryptedPayload: FieldValue.delete(), updatedAt: FieldValue.serverTimestamp() });
   if (old.shortCodeHash) revokeBatch.delete(adminDb.doc(`inviteCodeIndex/${old.shortCodeHash}`));
   if (old.qrTokenHash) revokeBatch.delete(adminDb.doc(`inviteQrIndex/${old.qrTokenHash}`));
   await revokeBatch.commit();

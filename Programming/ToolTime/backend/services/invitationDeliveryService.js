@@ -20,14 +20,19 @@ function pdfBuffer({ tenantName, displayName, role, shortCode, webInviteUrl, qrD
   });
 }
 
-export async function prepareInvitationDelivery({ tenantName, tenantSlug, webBaseUrl, displayName, email, role, shortCode, qrToken, inviteId, invitedByName = 'P12 Aufmaß' }, { sendEmailImpl = sendEmail } = {}) {
+export async function buildInvitationArtifacts({ tenantName, tenantSlug, webBaseUrl, displayName, role, shortCode, qrToken, isSystemAdmin = false }) {
   const deepLink = `tooltime://invite?token=${encodeURIComponent(qrToken)}`;
   const baseUrl = (process.env.INVITE_WEB_BASE_URL || webBaseUrl || 'https://p12-aufmass.de').replace(/\/$/, '');
   const companyPath = encodeURIComponent(tenantSlug.toUpperCase());
   const webInviteUrl = role !== 'monteur' ? `${baseUrl}/${companyPath}/invite?token=${encodeURIComponent(qrToken)}&Firma=${companyPath}` : null;
   const qrDataUrl = await QRCode.toDataURL(webInviteUrl || deepLink, { errorCorrectionLevel: 'M', margin: 2, width: 600 });
-  const isSystemAdmin = invitedByName === 'P12 Aufmaß';
   const pdf = await pdfBuffer({ tenantName, displayName, role, shortCode, webInviteUrl, qrDataUrl, isSystemAdmin });
+  return { qrDataUrl, webInviteUrl, pdf, pdfBase64: pdf.toString('base64') };
+}
+
+export async function prepareInvitationDelivery({ tenantName, tenantSlug, webBaseUrl, displayName, email, role, shortCode, qrToken, inviteId, invitedByName = 'P12 Aufmaß' }, { sendEmailImpl = sendEmail } = {}) {
+  const isSystemAdmin = invitedByName === 'P12 Aufmaß';
+  const { qrDataUrl, webInviteUrl, pdf, pdfBase64 } = await buildInvitationArtifacts({ tenantName, tenantSlug, webBaseUrl, displayName, role, shortCode, qrToken, isSystemAdmin });
   let emailSent = false;
   let emailError = null;
   if (email) {
