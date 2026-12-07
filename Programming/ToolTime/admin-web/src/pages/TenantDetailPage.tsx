@@ -46,6 +46,7 @@ export function TenantDetailPage() {
   const [editAppIcon, setEditAppIcon] = useState(false);
   const [appIconFile, setAppIconFile] = useState<File | null>(null);
   const [appIconPreview, setAppIconPreview] = useState('');
+  const [savedAppIconUrl, setSavedAppIconUrl] = useState('');
   const [appIconWarning, setAppIconWarning] = useState('');
   const [appIconBackgroundColor, setAppIconBackgroundColor] = useState(DEFAULT_APP_ICON_BG);
   const [editMember, setEditMember] = useState<Member | null>(null);
@@ -66,6 +67,22 @@ export function TenantDetailPage() {
     getDownloadURL(ref(storage, path)).then(url => { if (active) { setSavedLogoUrl(url); setLogoLoadError(false); } }).catch(() => { if (active) { setSavedLogoUrl(''); setLogoLoadError(true); } });
     return () => { active = false; };
   }, [tenant?.branding?.logoPath]);
+  useEffect(() => {
+    if (tenant?.appIconUrl) {
+      setSavedAppIconUrl(tenant.appIconUrl);
+      return;
+    }
+    if (!storage || !tenantId) {
+      setSavedAppIconUrl('');
+      return;
+    }
+    const path = tenant?.appIconPath || `tenants/${tenantId}/branding/app-icon.png`;
+    let active = true;
+    getDownloadURL(ref(storage, path))
+      .then(url => { if (active) setSavedAppIconUrl(url); })
+      .catch(() => { if (active) setSavedAppIconUrl(''); });
+    return () => { active = false; };
+  }, [tenant?.appIconUrl, tenant?.appIconPath, tenantId]);
 
   const load = useCallback(async () => {
     try {
@@ -216,8 +233,8 @@ export function TenantDetailPage() {
     setNotice('');
     try {
       const normalizedBg = normalizeHexColor(appIconBackgroundColor);
-      let nextAppIconUrl = tenant.appIconUrl || null;
-      let nextAppIconPath = tenant.appIconPath || null;
+      let nextAppIconUrl = tenant.appIconUrl || savedAppIconUrl || null;
+      let nextAppIconPath = tenant.appIconPath || (nextAppIconUrl ? `tenants/${tenantId}/branding/app-icon.png` : null);
       if (appIconFile) {
         const uploaded = await uploadAppIcon(tenantId, appIconFile);
         nextAppIconUrl = uploaded.appIconUrl;
@@ -231,6 +248,7 @@ export function TenantDetailPage() {
           appIconBackgroundColor: normalizedBg,
         }),
       });
+      setSavedAppIconUrl(nextAppIconUrl || '');
       setAppIconFile(null);
       if (appIconPreview) URL.revokeObjectURL(appIconPreview);
       setAppIconPreview('');
@@ -319,7 +337,7 @@ export function TenantDetailPage() {
     return <input type={type} disabled={linked} className="rounded-xl border border-[#EBE4F6] bg-[#F7F4FD] px-3 py-2.5 text-sm outline-none focus:border-[#7E3FE6] focus:bg-white disabled:opacity-60" placeholder={placeholder} value={(linked ? company[linkedKey] : company[key]) || ''} onChange={e => setCompany(current => ({ ...current, [key]: e.target.value }))}/>;
   };
   const visibleLogo = logoPreview || savedLogoUrl;
-  const visibleAppIcon = appIconPreview || tenant?.appIconUrl || '';
+  const visibleAppIcon = appIconPreview || savedAppIconUrl;
 
   return <div className="min-h-screen bg-[#F7F4FD]">
     <header className="border-b border-[#EBE6F4] bg-white"><div className="mx-auto flex h-20 max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6"><div className="flex min-w-0 items-center gap-4"><img src="/p12-aufmass-logo.svg" alt="P12 Aufmaß" className="h-auto w-44 max-w-[42vw] sm:w-56"/><span className="hidden border-l border-[#E7E0F2] pl-4 text-sm font-medium text-[#6B6481] sm:inline">P12 Ventures</span></div><Link to={`/t/${tenantId}`} className="shrink-0 rounded-xl bg-[#7E3FE6] px-3 py-2 text-xs font-semibold text-white hover:bg-[#6B2BD8] sm:px-4">Projekt-Cockpit öffnen</Link></div></header>
@@ -391,7 +409,7 @@ export function TenantDetailPage() {
             {error && <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
             <button
               type="button"
-              disabled={busy || (!appIconFile && normalizeHexColor(appIconBackgroundColor) === normalizeHexColor(tenant?.appIconBackgroundColor || DEFAULT_APP_ICON_BG))}
+              disabled={busy || (!appIconFile && normalizeHexColor(appIconBackgroundColor) === normalizeHexColor(tenant?.appIconBackgroundColor || DEFAULT_APP_ICON_BG) && Boolean(tenant?.appIconUrl || !savedAppIconUrl))}
               onClick={() => void saveAppIcon()}
               className="mt-5 w-full rounded-xl bg-[#7E3FE6] px-4 py-3 text-sm font-semibold text-white hover:bg-[#6B2BD8] disabled:opacity-50"
             >

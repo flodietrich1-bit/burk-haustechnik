@@ -1,1 +1,1 @@
-export const ADMIN_PANEL_VERSION = 'v46';
+export const ADMIN_PANEL_VERSION = 'v47';
