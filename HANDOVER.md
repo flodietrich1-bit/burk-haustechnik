@@ -10,8 +10,9 @@ UI languages: German (base), Romanian, Polish, Croatian [code: `i18n.js`].
 
 ## 2. Current Status
 
-- App version `v2.70` (`src/constants/version.js`) [code]. iOS native `buildNumber: "13"` (EAS remote) / `"10"` in `app.json` [config].
+- App version `v2.71` (`src/constants/version.js`) [code]. iOS native `buildNumber: "13"` (EAS remote) / `"10"` in `app.json` [config].
 - Implemented [code]:
+  - **Mandantenspezifische Alternate App Icons (v2.71):** `expo-alternate-app-icons` installiert, `app.config.js` liest `assets/tenant-icons/manifest.json` ein, `scripts/sync-tenant-icons.js` (via `eas-build-post-install`) lädt Mandanten-Icons aus `/api/public/app-icons`, und `src/services/appIconService.js` schaltet beim Start/Aktivieren in `App.js` automatisch auf `Tenant<TenantId>` um (mit sicherem Fallback auf das Standard-Icon, falls nicht im Build enthalten).
   - **15-Sekunden-Sync bei Änderungen & Live-Entwurf (`DRAFT`):**
     - `App.js`: Hintergrund-Sync läuft alle 15 Sekunden und synchronisiert **nur**, wenn `delta.hasLocalDelta` true ist (inkl. `hasDirtyLvDraft`).
     - `storageService.js` & `syncService.js`: Änderungen am LV-Warenkorb (`lvCart`) setzen `lv_cart_dirty`; beim Sync wird ein zentraler `DRAFT`-Container `measurement_sections/draft_{uid}` (`status: 'DRAFT'`) in Firestore aktualisiert bzw. beim verbindlichen Einreichen (`SUBMITTED`) wieder gelöscht.
@@ -207,6 +208,16 @@ LV-DRAFT-Sync in v2.69 scheiterte bei schmutzigem Entwurf an einem nicht definie
 - `dist/` and `.expo/` are generated; ignore them.
 
 ## 18. Last Updated
+
+- **2026-12-07 (v2.71)**
+  - **Ziel / Anlass:** Mandantenspezifische App-Icons (Alternate App Icons) für die Monteur-App vorbereiten, damit nach Aktivierung das Firmen-Icon des Mandanten auf dem Homescreen erscheint.
+  - **Änderungen:**
+    - `package.json` & `app.json`: `expo-alternate-app-icons` installiert und `sync-icons` / `eas-build-post-install` Scripts ergänzt.
+    - `scripts/sync-tenant-icons.js` & `assets/tenant-icons/manifest.json`: Prebuild-Sync-Script, das `/api/public/app-icons` abruft, PNGs lokal ablegt und das Manifest für `app.config.js` erzeugt.
+    - `app.config.js`: Injiziert die Mandanten-Icons aus `assets/tenant-icons/manifest.json` dynamisch in das `expo-alternate-app-icons` Plugin.
+    - `src/services/appIconService.js` & `App.js`: Schaltet beim App-Start (`initApp`) und nach Geräteaktivierung (`handleActivationSuccess`) auf das gebündelte Mandanten-Icon um (Fallback auf Standard-Icon, falls nicht im Native-Build enthalten).
+    - `src/constants/version.js`: Bump auf `v2.71`.
+  - **Verifikation:** `node scripts/sync-tenant-icons.js` und `EXPO_NO_TELEMETRY=1 npx expo export --platform ios` ausgeführt (Ergebnis siehe Abschlussbericht). Geräte-Build und Backend-Endpoint `/api/public/app-icons` stehen noch aus.
 
 - **2026-11-30 (v2.70)**
   - **Ziel / Anlass:** Screenshot zeigte „Sync-Fehler: Property 'delta' doesn't exist“ beim LV-Aufmaß.

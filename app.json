@@ -60,7 +60,8 @@
           "photosPermission": "Der Zugriff auf die Fotomediathek wird benötigt, um Nachweisfotos für Baustellen und Räume auszuwählen.",
           "cameraPermission": "Die Kamera wird zum Aufnehmen von Nachweisfotos für Baustellen und Räume benötigt."
         }
-      ]
+      ],
+      "expo-alternate-app-icons"
     ]
   }
 }

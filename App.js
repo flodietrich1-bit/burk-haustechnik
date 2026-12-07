@@ -41,6 +41,7 @@ import {
   enqueueSection,
 } from './src/services/storageService';
 import { syncBookings as runSyncBookings, checkOnlineStatus, subscribeToRoomLive } from './src/services/syncService';
+import { syncAppIconForTenant } from './src/services/appIconService';
 import { t } from './src/locales/i18n';
 
 // Components
@@ -148,6 +149,7 @@ export default function App() {
         const activeMonteur = session.monteur;
         setMonteur(activeMonteur);
         loadTenantBranding(session.tenantId).then(setTenantBranding);
+        syncAppIconForTenant(session.tenantId).catch(() => {});
         if (activeMonteur?.defaultLanguage) {
           setCurrentLang(activeMonteur.defaultLanguage);
           await setLanguage(activeMonteur.defaultLanguage);
@@ -403,6 +405,7 @@ export default function App() {
   const handleActivationSuccess = async (activatedMonteur, assignedProjects = [], tenantId) => {
     setMonteur(activatedMonteur);
     loadTenantBranding(tenantId).then(setTenantBranding);
+    syncAppIconForTenant(tenantId).catch(() => {});
     if (activatedMonteur?.defaultLanguage) {
       setCurrentLang(activatedMonteur.defaultLanguage);
       await setLanguage(activatedMonteur.defaultLanguage);

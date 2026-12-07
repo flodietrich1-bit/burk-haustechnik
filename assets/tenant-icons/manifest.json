@@ -1,0 +1,14 @@
+{
+  "generatedAt": "2026-12-07T12:08:10.991Z",
+  "icons": [
+    {
+      "tenantId": "burk",
+      "name": "TenantBurk",
+      "ios": "./assets/tenant-icons/TenantBurk.png",
+      "android": {
+        "foregroundImage": "./assets/tenant-icons/TenantBurk.png",
+        "backgroundColor": "#FFFFFF"
+      }
+    }
+  ]
+}
