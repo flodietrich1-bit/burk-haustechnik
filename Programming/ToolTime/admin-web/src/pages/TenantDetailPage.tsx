@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useState, useRef, type FormEvent, type ReactNode } from 'react';
-import { ArrowLeft, Building2, Camera, Check, Copy, ImageUp, Mail, Pencil, Plus, Save, Trash2, Users } from 'lucide-react';
+import { useCallback, useEffect, useState, useRef, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
+import { ArrowLeft, Building2, Camera, Check, Copy, ImageUp, Mail, Pencil, Plus, Save, Smartphone, Trash2, Users } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { getDownloadURL, ref, uploadBytesResumable, type UploadTask } from 'firebase/storage';
 import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
 import { db, storage } from '../firebase';
 import { api } from '../services/apiClient';
+import { APP_ICON_HINT, DEFAULT_APP_ICON_BG, isValidHexColor, normalizeHexColor, uploadAppIcon, validateAppIconFile } from '../utils/appIcon';
 
 type Role = 'admin' | 'bauleiter' | 'kaufmaennisch' | 'monteur';
 interface Company { legalName?: string; street?: string; postalCode?: string; city?: string; country?: string; phone?: string; email?: string; website?: string; billingSameAsContact?: boolean; billingName?: string; billingEmail?: string; billingPhone?: string; vatId?: string; contactName?: string; }
-interface Tenant { id: string; name: string; slug: string; publicSlug?: string; status: string; company?: Company; branding?: { primaryColor?: string; secondaryColor?: string; logoPath?: string | null; logoZoom?: number }; }
+interface Tenant { id: string; name: string; slug: string; publicSlug?: string; status: string; company?: Company; branding?: { primaryColor?: string; secondaryColor?: string; logoPath?: string | null; logoZoom?: number }; appIconUrl?: string | null; appIconPath?: string | null; appIconBackgroundColor?: string; }
 interface Member { id: string; displayName?: string; email?: string; phone?: string; defaultLanguage?: 'de' | 'ro' | 'pl' | 'hr'; role?: Role; status?: string; }
 const languages: Array<{ code: 'de' | 'ro' | 'pl' | 'hr'; label: string; flag: string }> = [
   { code: 'de', label: 'Deutsch', flag: '🇩🇪' },
@@ -42,6 +43,11 @@ export function TenantDetailPage() {
   const [company, setCompany] = useState<Company>({}); const [primaryColor, setPrimaryColor] = useState('#7E3FE6'); const [secondaryColor, setSecondaryColor] = useState('#1F1A4D'); const [logoZoom, setLogoZoom] = useState(1); const [logoFile, setLogoFile] = useState<File | null>(null); const [logoPreview, setLogoPreview] = useState(''); const [savedLogoUrl, setSavedLogoUrl] = useState(''); const [logoLoadError, setLogoLoadError] = useState(false);
   const [editCompany, setEditCompany] = useState(false);
   const [editLogo, setEditLogo] = useState(false);
+  const [editAppIcon, setEditAppIcon] = useState(false);
+  const [appIconFile, setAppIconFile] = useState<File | null>(null);
+  const [appIconPreview, setAppIconPreview] = useState('');
+  const [appIconWarning, setAppIconWarning] = useState('');
+  const [appIconBackgroundColor, setAppIconBackgroundColor] = useState(DEFAULT_APP_ICON_BG);
   const [editMember, setEditMember] = useState<Member | null>(null);
   const [memberName, setMemberName] = useState('');
   const [memberEmail, setMemberEmail] = useState('');
@@ -52,6 +58,7 @@ export function TenantDetailPage() {
   const logoUploadRef = useRef<UploadTask | null>(null);
   const logoCancelledRef = useRef(false);
   useEffect(() => () => { if (logoPreview) URL.revokeObjectURL(logoPreview); }, [logoPreview]);
+  useEffect(() => () => { if (appIconPreview) URL.revokeObjectURL(appIconPreview); }, [appIconPreview]);
   useEffect(() => {
     const path = tenant?.branding?.logoPath;
     if (!path) { setSavedLogoUrl(''); setLogoLoadError(false); return; }
@@ -68,7 +75,7 @@ export function TenantDetailPage() {
         api<Invite[]>(`/tenants/${tenantId}/invites`),
         api<Project[]>(`/tenants/${tenantId}/projects`).catch(() => []),
       ]);
-      setTenant(tenantData); setMembers(memberData); setInvites(inviteData); setProjects(projectData || []); setCompany(tenantData.company || {}); setPrimaryColor(tenantData.branding?.primaryColor || '#7E3FE6'); setSecondaryColor(tenantData.branding?.secondaryColor || '#1F1A4D'); setLogoZoom(tenantData.branding?.logoZoom || 1);
+      setTenant(tenantData); setMembers(memberData); setInvites(inviteData); setProjects(projectData || []); setCompany(tenantData.company || {}); setPrimaryColor(tenantData.branding?.primaryColor || '#7E3FE6'); setSecondaryColor(tenantData.branding?.secondaryColor || '#1F1A4D'); setLogoZoom(tenantData.branding?.logoZoom || 1); setAppIconBackgroundColor(normalizeHexColor(tenantData.appIconBackgroundColor || DEFAULT_APP_ICON_BG));
     } catch {
       try {
         const [tenantSnap, memberSnap] = await Promise.all([
@@ -85,6 +92,7 @@ export function TenantDetailPage() {
         setPrimaryColor(tenantData.branding?.primaryColor || '#7E3FE6');
         setSecondaryColor(tenantData.branding?.secondaryColor || '#1F1A4D');
         setLogoZoom(tenantData.branding?.logoZoom || 1);
+        setAppIconBackgroundColor(normalizeHexColor(tenantData.appIconBackgroundColor || DEFAULT_APP_ICON_BG));
         setError('Die Bearbeitung ist derzeit eingeschränkt. Firmendaten werden direkt aus Firestore angezeigt.');
       } catch (loadError) {
         setError(message(loadError, 'Daten konnten nicht geladen werden.'));
@@ -172,6 +180,70 @@ export function TenantDetailPage() {
     logoCancelledRef.current = true; logoUploadRef.current?.cancel(); setBusy(false);
     setEditLogo(false); setLogoFile(null); setLogoPreview(''); setLogoZoom(tenant?.branding?.logoZoom || 1); setError('');
   }
+  async function handleAppIconSelect(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setError('');
+    setAppIconWarning('');
+    try {
+      const { warning } = await validateAppIconFile(file);
+      if (appIconPreview) URL.revokeObjectURL(appIconPreview);
+      setAppIconFile(file);
+      setAppIconPreview(URL.createObjectURL(file));
+      if (warning) setAppIconWarning(warning);
+    } catch (validationError) {
+      setError(validationError instanceof Error ? validationError.message : 'Ungültiges App-Icon.');
+    }
+  }
+  function closeAppIcon() {
+    setEditAppIcon(false);
+    setAppIconFile(null);
+    if (appIconPreview) URL.revokeObjectURL(appIconPreview);
+    setAppIconPreview('');
+    setAppIconWarning('');
+    setAppIconBackgroundColor(normalizeHexColor(tenant?.appIconBackgroundColor || DEFAULT_APP_ICON_BG));
+    setError('');
+  }
+  async function saveAppIcon() {
+    if (!tenant) return;
+    if (!isValidHexColor(appIconBackgroundColor)) {
+      setError('Bitte eine gültige Hex-Farbe für die Android Icon-Hintergrundfarbe angeben (z. B. #FFFFFF).');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const normalizedBg = normalizeHexColor(appIconBackgroundColor);
+      let nextAppIconUrl = tenant.appIconUrl || null;
+      let nextAppIconPath = tenant.appIconPath || null;
+      if (appIconFile) {
+        const uploaded = await uploadAppIcon(tenantId, appIconFile);
+        nextAppIconUrl = uploaded.appIconUrl;
+        nextAppIconPath = uploaded.appIconPath;
+      }
+      await api(`/tenants/${tenantId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          appIconUrl: nextAppIconUrl,
+          appIconPath: nextAppIconPath,
+          appIconBackgroundColor: normalizedBg,
+        }),
+      });
+      setAppIconFile(null);
+      if (appIconPreview) URL.revokeObjectURL(appIconPreview);
+      setAppIconPreview('');
+      setAppIconWarning('');
+      setEditAppIcon(false);
+      setNotice('App-Icon gespeichert.');
+      await load();
+    } catch (saveError) {
+      setError(message(saveError, 'App-Icon konnte nicht gespeichert werden.'));
+    } finally {
+      setBusy(false);
+    }
+  }
   const hasAdmin = members.some(member => member.role === 'admin' && member.status === 'active') || invites.some(item => item.role === 'admin' && item.status === 'pending' && Boolean(item.expiresAt && new Date(item.expiresAt) > new Date()));
   function openInvite(role: Role = 'admin', name = '', contactEmail = '') {
     setInviteRole(hasAdmin ? role : 'admin');
@@ -247,13 +319,18 @@ export function TenantDetailPage() {
     return <input type={type} disabled={linked} className="rounded-xl border border-[#EBE4F6] bg-[#F7F4FD] px-3 py-2.5 text-sm outline-none focus:border-[#7E3FE6] focus:bg-white disabled:opacity-60" placeholder={placeholder} value={(linked ? company[linkedKey] : company[key]) || ''} onChange={e => setCompany(current => ({ ...current, [key]: e.target.value }))}/>;
   };
   const visibleLogo = logoPreview || savedLogoUrl;
+  const visibleAppIcon = appIconPreview || tenant?.appIconUrl || '';
 
   return <div className="min-h-screen bg-[#F7F4FD]">
     <header className="border-b border-[#EBE6F4] bg-white"><div className="mx-auto flex h-20 max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6"><div className="flex min-w-0 items-center gap-4"><img src="/p12-aufmass-logo.svg" alt="P12 Aufmaß" className="h-auto w-44 max-w-[42vw] sm:w-56"/><span className="hidden border-l border-[#E7E0F2] pl-4 text-sm font-medium text-[#6B6481] sm:inline">P12 Ventures</span></div><Link to={`/t/${tenantId}`} className="shrink-0 rounded-xl bg-[#7E3FE6] px-3 py-2 text-xs font-semibold text-white hover:bg-[#6B2BD8] sm:px-4">Projekt-Cockpit öffnen</Link></div></header>
     <main className="mx-auto max-w-[1440px] space-y-6 p-6">
       <Link to="/admin/tenants" className="inline-flex items-center gap-2 text-sm font-semibold text-[#6B6481] hover:text-[#1F1A4D]"><ArrowLeft className="h-4 w-4"/>Firmenverwaltung</Link>
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-white p-6 shadow-sm">
-        <div className="flex items-center gap-4"><button type="button" onClick={()=>setEditLogo(true)} aria-label="Firmenlogo bearbeiten" title="Firmenlogo bearbeiten" className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#F2EBFF] text-[#7E3FE6] transition hover:bg-[#E7D8FF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7E3FE6]"><span className="absolute inset-0 flex items-center justify-center overflow-hidden rounded-2xl p-1">{visibleLogo ? <img src={visibleLogo} alt="" className="max-h-full max-w-full object-contain" style={{ transform: `scale(${logoZoom})` }}/> : <Camera className="h-6 w-6"/>}</span><Pencil className="absolute -bottom-1 -right-1 h-5 w-5 rounded-full bg-[#7E3FE6] p-1 text-white"/></button><div><div className="flex flex-wrap items-center gap-2"><h1 className="text-2xl font-semibold text-[#1F1A4D]">{tenant?.name || tenantId}</h1><Status status={tenant?.status}/></div><p className="text-sm text-[#6B6481]">{members.length} Benutzer</p></div></div>
+        <div className="flex items-center gap-4">
+          <button type="button" onClick={()=>setEditLogo(true)} aria-label="Firmenlogo bearbeiten" title="Firmenlogo bearbeiten" className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#F2EBFF] text-[#7E3FE6] transition hover:bg-[#E7D8FF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7E3FE6]"><span className="absolute inset-0 flex items-center justify-center overflow-hidden rounded-2xl p-1">{visibleLogo ? <img src={visibleLogo} alt="" className="max-h-full max-w-full object-contain" style={{ transform: `scale(${logoZoom})` }}/> : <Camera className="h-6 w-6"/>}</span><Pencil className="absolute -bottom-1 -right-1 h-5 w-5 rounded-full bg-[#7E3FE6] p-1 text-white"/></button>
+          <button type="button" onClick={()=>setEditAppIcon(true)} aria-label="App-Icon (Homescreen) bearbeiten" title="App-Icon (Homescreen)" className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-[#E8E2F0] text-[#7E3FE6] transition hover:border-[#7E3FE6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7E3FE6]" style={{ backgroundColor: isValidHexColor(appIconBackgroundColor) ? appIconBackgroundColor : DEFAULT_APP_ICON_BG }}><span className="absolute inset-0 flex items-center justify-center overflow-hidden rounded-2xl p-1">{visibleAppIcon ? <img src={visibleAppIcon} alt="App-Icon" className="h-full w-full object-contain"/> : <Smartphone className="h-6 w-6"/>}</span><Pencil className="absolute -bottom-1 -right-1 h-5 w-5 rounded-full bg-[#1F1A4D] p-1 text-white"/></button>
+          <div><div className="flex flex-wrap items-center gap-2"><h1 className="text-2xl font-semibold text-[#1F1A4D]">{tenant?.name || tenantId}</h1><Status status={tenant?.status}/></div><p className="text-sm text-[#6B6481]">{members.length} Benutzer</p></div>
+        </div>
         <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
           <div className="flex flex-wrap items-center gap-5"><label className="flex items-center gap-2 text-xs font-semibold">Primärfarbe<input aria-label="Primärfarbe" type="color" value={primaryColor} onChange={e=>setPrimaryColor(e.target.value)} onBlur={()=>void saveTenant({branding:{primaryColor}})} className="admin-color-picker h-10 w-10 cursor-pointer rounded-full"/></label><label className="flex items-center gap-2 text-xs font-semibold">Sekundärfarbe<input aria-label="Sekundärfarbe" type="color" value={secondaryColor} onChange={e=>setSecondaryColor(e.target.value)} onBlur={()=>void saveTenant({branding:{secondaryColor}})} className="admin-color-picker h-10 w-10 cursor-pointer rounded-full"/></label></div>
           <div className="flex flex-wrap items-center gap-3"><button disabled={busy} onClick={() => void setStatus(tenant?.status === 'archived' ? 'active' : 'archived')} className="rounded-xl bg-[#F2EBFF] px-4 py-2 text-xs font-semibold text-[#1F1A4D] hover:bg-[#E7D8FF]">{tenant?.status === 'archived' ? 'Firma wiederherstellen' : 'Firma archivieren'}</button><button disabled={busy} onClick={()=>void deleteTenant()} className="flex items-center gap-2 rounded-xl bg-red-50 px-4 py-2 text-xs font-semibold text-red-700 hover:bg-red-100"><Trash2 className="h-4 w-4"/>Firma löschen</button></div>
@@ -283,6 +360,46 @@ export function TenantDetailPage() {
       </section>
       {editMember && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F1A4D]/55 p-4" onMouseDown={e=>{if(e.target===e.currentTarget && !busy) setEditMember(null);}}><form onSubmit={saveMember} role="dialog" aria-modal="true" aria-labelledby="member-dialog-title" className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl"><div className="mb-5 flex items-center justify-between gap-3"><h2 id="member-dialog-title" className="text-xl font-semibold text-[#1F1A4D]">Mitglied bearbeiten</h2><button type="button" disabled={busy} onClick={()=>setEditMember(null)} className="rounded-xl bg-[#F2EBFF] px-3 py-2 text-sm font-semibold cursor-pointer">Schließen</button></div><div className="space-y-4"><label className="block text-sm font-semibold">Name<input required maxLength={120} value={memberName} onChange={e=>setMemberName(e.target.value)} className="mt-2 w-full rounded-xl border border-[#E8E2F0] px-4 py-3"/></label><label className="block text-sm font-semibold">E-Mail (Login & Benachrichtigungen)<input type="email" maxLength={200} value={memberEmail} onChange={e=>setMemberEmail(e.target.value)} placeholder="benutzer@firma.de" className="mt-2 w-full rounded-xl border border-[#E8E2F0] px-4 py-3"/></label><label className="block text-sm font-semibold">Telefonnummer<input type="tel" maxLength={40} value={memberPhone} onChange={e=>setMemberPhone(e.target.value)} placeholder="+49 170 1234567" className="mt-2 w-full rounded-xl border border-[#E8E2F0] px-4 py-3"/></label><label className="block text-sm font-semibold">Rolle<select value={memberRole} onChange={e=>setMemberRole(e.target.value as Role)} className="mt-2 w-full rounded-xl border border-[#E8E2F0] bg-white px-4 py-3 cursor-pointer">{roles.map(item=><option key={item.id} value={item.id}>{roleNames[item.id]}</option>)}</select></label>{memberRole === 'monteur' && <label className="block text-sm font-semibold">Standard-Sprache (Monteur-App)<select value={memberLanguage} onChange={e=>setMemberLanguage(e.target.value as 'de' | 'ro' | 'pl' | 'hr')} className="mt-2 w-full rounded-xl border border-[#E8E2F0] bg-white px-4 py-3 cursor-pointer">{languages.map(l=><option key={l.code} value={l.code}>{l.flag} {l.label}</option>)}</select></label>}<label className="block text-sm font-semibold">Status<select value={memberStatus} onChange={e=>setMemberStatus(e.target.value)} className="mt-2 w-full rounded-xl border border-[#E8E2F0] bg-white px-4 py-3 cursor-pointer"><option value="active">Aktiv</option><option value="inactive">Inaktiv</option></select></label></div>{error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}<button disabled={busy} className="mt-6 w-full rounded-xl bg-[#7E3FE6] px-4 py-3 font-semibold text-white disabled:opacity-50 cursor-pointer">{busy ? 'Speichern …' : 'Änderungen speichern'}</button></form></div>}
       {editLogo && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F1A4D]/55 p-4" onMouseDown={e=>{if(e.target===e.currentTarget) closeLogo();}}><div role="dialog" aria-modal="true" aria-labelledby="logo-dialog-title" className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl"><div className="mb-5 flex items-start justify-between gap-4"><div><h2 id="logo-dialog-title" className="text-xl font-semibold text-[#1F1A4D]">Firmenlogo</h2><p className="mt-1 text-sm text-[#6B6481]">So erscheint das Logo neben dem Firmennamen.</p></div><button type="button" onClick={closeLogo} className="rounded-xl bg-[#F2EBFF] px-3 py-2 text-sm font-semibold text-[#1F1A4D]">Schließen</button></div><div className="rounded-2xl bg-[#F7F4FD] p-6"><div className="mx-auto flex h-56 w-56 items-center justify-center overflow-hidden rounded-[32px] bg-white p-4 outline-2 outline-dashed outline-[#7E3FE6]">{visibleLogo ? <img src={visibleLogo} alt="Vorschau Firmenlogo" className="max-h-full max-w-full object-contain" style={{transform:`scale(${logoZoom})`}}/> : <span className="px-4 text-center text-sm text-[#89839B]">Noch kein Logo ausgewählt</span>}</div><p className="mt-4 text-center text-xs text-[#6B6481]">Die gestrichelte Linie zeigt den sichtbaren Ausschnitt. Alles außerhalb wird abgeschnitten. Vorschau 4× vergrößert.</p></div><label className="mt-5 flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#F2EBFF] px-4 py-3 text-sm font-semibold text-[#7E3FE6]"><ImageUp className="h-4 w-4"/>Logo auswählen<input type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" className="hidden" onChange={e=>{const file=e.target.files?.[0];if(file){setLogoFile(file);setLogoPreview(URL.createObjectURL(file));setLogoZoom(1);}}}/></label><label className="mt-5 block text-sm font-medium text-[#1F1A4D]">Logo-Zoom: {Math.round(logoZoom*100)} %<input type="range" min="0.5" max="3" step="0.05" value={logoZoom} onChange={e=>setLogoZoom(Number(e.target.value))} className="mt-2 w-full accent-[#7E3FE6]"/></label>{logoLoadError && !logoPreview && <p className="mt-3 text-sm text-amber-700">Das gespeicherte Logo konnte nicht geladen werden. Bitte erneut auswählen.</p>}{error && <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}<button type="button" disabled={busy || (!logoFile && logoZoom === (tenant?.branding?.logoZoom || 1))} onClick={()=>void saveTenant({logoFile,branding:{logoZoom}})} className="mt-5 w-full rounded-xl bg-[#7E3FE6] px-4 py-3 text-sm font-semibold text-white hover:bg-[#6B2BD8] disabled:opacity-50">{busy ? 'Speichern …' : 'Logo und Größe speichern'}</button></div></div>}
+      {editAppIcon && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F1A4D]/55 p-4" onMouseDown={e => { if (e.target === e.currentTarget && !busy) closeAppIcon(); }}>
+          <div role="dialog" aria-modal="true" aria-labelledby="app-icon-dialog-title" className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl">
+            <div className="mb-5 flex items-start justify-between gap-4">
+              <div>
+                <h2 id="app-icon-dialog-title" className="text-xl font-semibold text-[#1F1A4D]">App-Icon (Homescreen)</h2>
+                <p className="mt-1 text-sm text-[#6B6481]">{APP_ICON_HINT}</p>
+              </div>
+              <button type="button" disabled={busy} onClick={closeAppIcon} className="rounded-xl bg-[#F2EBFF] px-3 py-2 text-sm font-semibold text-[#1F1A4D]">Schließen</button>
+            </div>
+            <div className="rounded-2xl bg-[#F7F4FD] p-6">
+              <div className="mx-auto flex h-44 w-44 items-center justify-center overflow-hidden rounded-[36px] border border-[#E8E2F0] shadow-sm" style={{ backgroundColor: isValidHexColor(appIconBackgroundColor) ? appIconBackgroundColor : DEFAULT_APP_ICON_BG }}>
+                {visibleAppIcon ? <img src={visibleAppIcon} alt="Vorschau App-Icon" className="h-full w-full object-contain"/> : <span className="px-4 text-center text-sm text-[#89839B]">Noch kein App-Icon ausgewählt</span>}
+              </div>
+            </div>
+            <label className="mt-5 flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#F2EBFF] px-4 py-3 text-sm font-semibold text-[#7E3FE6] hover:bg-[#E7D8FF]">
+              <ImageUp className="h-4 w-4"/>
+              App-Icon (Homescreen) auswählen
+              <input type="file" accept="image/png" className="hidden" onChange={handleAppIconSelect}/>
+            </label>
+            {appIconWarning && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs font-medium text-amber-800">{appIconWarning}</p>}
+            <label className="mt-5 block text-sm font-medium text-[#1F1A4D]">
+              Android Icon-Hintergrundfarbe
+              <div className="mt-2 flex items-center gap-3">
+                <input type="color" value={isValidHexColor(appIconBackgroundColor) ? appIconBackgroundColor : DEFAULT_APP_ICON_BG} onChange={e => setAppIconBackgroundColor(e.target.value.toUpperCase())} className="h-10 w-14 cursor-pointer rounded-xl"/>
+                <input type="text" maxLength={7} value={appIconBackgroundColor} onChange={e => setAppIconBackgroundColor(e.target.value)} placeholder="#FFFFFF" className="w-32 rounded-xl border border-[#E8E2F0] px-3 py-2 font-mono text-sm uppercase"/>
+              </div>
+            </label>
+            {error && <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+            <button
+              type="button"
+              disabled={busy || (!appIconFile && normalizeHexColor(appIconBackgroundColor) === normalizeHexColor(tenant?.appIconBackgroundColor || DEFAULT_APP_ICON_BG))}
+              onClick={() => void saveAppIcon()}
+              className="mt-5 w-full rounded-xl bg-[#7E3FE6] px-4 py-3 text-sm font-semibold text-white hover:bg-[#6B2BD8] disabled:opacity-50"
+            >
+              {busy ? 'Speichern …' : 'App-Icon speichern'}
+            </button>
+          </div>
+        </div>
+      )}
       {editCompany && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F1A4D]/50 p-4"><form onSubmit={e=>{e.preventDefault();void saveTenant({company});}} className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl"><div className="mb-5 flex items-center justify-between"><h2 className="text-xl font-semibold text-[#1F1A4D]">Firmendaten bearbeiten</h2><button type="button" onClick={()=>setEditCompany(false)} className="rounded-xl px-3 py-2 text-sm text-[#6B6481] hover:bg-[#F2EBFF]">Schließen</button></div><div className="space-y-5"><fieldset className="grid gap-3 sm:grid-cols-2"><legend className="mb-3 font-semibold">Firma</legend>{field('legalName','Firmenname')}{field('street','Straße und Hausnummer')}{field('postalCode','PLZ')}{field('city','Ort')}{field('country','Land')}{field('website','Webseite')}{field('vatId','USt-IdNr.')}</fieldset><fieldset className="grid gap-3 sm:grid-cols-2"><legend className="mb-3 font-semibold">Firmenkontakt</legend>{field('contactName','Ansprechpartner')}{field('email','E-Mail','email')}{field('phone','Telefon','tel')}</fieldset><fieldset className="grid gap-3 sm:grid-cols-2"><legend className="mb-3 font-semibold">Rechnungskontakt</legend><label className="flex items-center gap-2 rounded-xl bg-[#F2EBFF] px-3 py-2 text-sm font-medium sm:col-span-2"><input type="checkbox" checked={company.billingSameAsContact || false} onChange={e=>setCompany(current=>({...current,billingSameAsContact:e.target.checked}))} className="h-4 w-4 accent-[#7E3FE6]"/>Gleich wie Firmenkontakt</label>{field('billingName','Name')}{field('billingEmail','E-Mail','email')}{field('billingPhone','Telefon','tel')}</fieldset></div><button disabled={busy} className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#7E3FE6] py-3 text-sm font-semibold text-white"><Save className="h-4 w-4"/>Änderungen speichern</button></form></div>}
       {inviteRole && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F1A4D]/60 p-4" onMouseDown={e=>{if(e.target===e.currentTarget && !busy) closeInvite();}}><div role="dialog" aria-modal="true" aria-labelledby="invite-dialog-title" className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl sm:p-8"><div className="mb-6 flex items-start justify-between gap-4"><div><h2 id="invite-dialog-title" className="text-xl font-semibold text-[#1F1A4D]">{result ? result.emailSent ? 'Einladung versendet' : 'Einladung erstellt' : 'Person einladen'}</h2><p className="mt-1 text-sm text-[#6B6481]">{result ? 'Aktivierungsdaten für die eingeladene Person.' : 'Wähle die Rolle und ergänze die Kontaktdaten.'}</p></div><button type="button" disabled={busy} onClick={closeInvite} className="rounded-xl bg-[#F2EBFF] px-3 py-2 text-sm font-semibold text-[#1F1A4D]">Schließen</button></div>{result ? <div className="space-y-5">
         <div className="flex flex-wrap items-center gap-5 rounded-2xl bg-[#F7F4FD] p-5">

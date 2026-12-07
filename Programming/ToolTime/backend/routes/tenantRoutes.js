@@ -44,9 +44,11 @@ tenantRouter.get('/', requireSuperadmin, async (_req, res) => {
 });
 
 tenantRouter.post('/', requireSuperadmin, async (req, res) => {
-  const { name, primaryColor = '#7437D9', secondaryColor = '#1F1A4D', company = {} } = req.body || {};
+  const { name, primaryColor = '#7437D9', secondaryColor = '#1F1A4D', appIconBackgroundColor = '#FFFFFF', company = {} } = req.body || {};
   const sanitizedCompany = sanitizeCompany(company);
+  const normalizedIconBg = String(appIconBackgroundColor || '#FFFFFF').trim() || '#FFFFFF';
   if (!String(name || '').trim() || !/^#[0-9A-F]{6}$/i.test(primaryColor) || !/^#[0-9A-F]{6}$/i.test(secondaryColor)
+    || !/^#[0-9A-F]{6}$/i.test(normalizedIconBg)
     || !sanitizedCompany.contactName || !sanitizedCompany.phone || !/^\S+@\S+\.\S+$/.test(sanitizedCompany.email)) {
     return res.status(400).json({ code: 'TENANT_INPUT_INVALID' });
   }
@@ -62,6 +64,9 @@ tenantRouter.post('/', requireSuperadmin, async (req, res) => {
   batch.create(ref, {
     name: String(name).trim(), slug, publicSlug, status: 'active',
     branding: { primaryColor, secondaryColor, logoPath: null, logoZoom: 1, logoVersion: 0 },
+    appIconUrl: null,
+    appIconPath: null,
+    appIconBackgroundColor: normalizedIconBg.toUpperCase(),
     company: { ...sanitizedCompany, legalName: sanitizedCompany.legalName || String(name).trim() }, counters: { activeUsers: 0, projects: 0 },
     createdBy: req.auth.uid, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
   });
@@ -222,6 +227,34 @@ tenantRouter.patch('/:tenantId', requireTenantRole('admin'), async (req, res) =>
       || !Number.isFinite(Number(branding.logoZoom ?? 1)) || Number(branding.logoZoom ?? 1) < 0.5 || Number(branding.logoZoom ?? 1) > 3
       || (branding.logoPath && !String(branding.logoPath).startsWith(`tenants/${req.params.tenantId}/branding/`))) return res.status(400).json({ code: 'BRANDING_INVALID' });
     update.branding = { ...branding, secondaryColor: branding.secondaryColor || '#1F1A4D', logoZoom: Number(branding.logoZoom ?? 1), logoVersion: Date.now() };
+  }
+  if (req.body?.appIconUrl !== undefined) {
+    if (req.body.appIconUrl === null || req.body.appIconUrl === '') {
+      update.appIconUrl = null;
+    } else if (typeof req.body.appIconUrl === 'string' && (/^https?:\/\//i.test(req.body.appIconUrl.trim()) || req.body.appIconUrl.trim().startsWith('/api/public/app-icons/'))) {
+      update.appIconUrl = req.body.appIconUrl.trim();
+    } else {
+      return res.status(400).json({ code: 'APP_ICON_INVALID' });
+    }
+  }
+  if (req.body?.appIconPath !== undefined) {
+    if (req.body.appIconPath === null || req.body.appIconPath === '') {
+      update.appIconPath = null;
+    } else if (typeof req.body.appIconPath === 'string' && req.body.appIconPath.startsWith(`tenants/${req.params.tenantId}/branding/`)) {
+      update.appIconPath = req.body.appIconPath;
+    } else {
+      return res.status(400).json({ code: 'APP_ICON_INVALID' });
+    }
+  }
+  if (req.body?.appIconBackgroundColor !== undefined) {
+    const bg = String(req.body.appIconBackgroundColor || '').trim();
+    if (!bg) {
+      update.appIconBackgroundColor = '#FFFFFF';
+    } else if (/^#[0-9A-F]{6}$/i.test(bg)) {
+      update.appIconBackgroundColor = bg.toUpperCase();
+    } else {
+      return res.status(400).json({ code: 'APP_ICON_BACKGROUND_INVALID' });
+    }
   }
   if (req.body?.status) {
     if (req.auth.platformRole !== 'superadmin' || !['active', 'suspended', 'archived'].includes(req.body.status)) return res.status(403).json({ code: 'STATUS_CHANGE_DENIED' });
