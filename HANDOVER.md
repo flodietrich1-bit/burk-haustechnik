@@ -212,7 +212,7 @@ LV-DRAFT-Sync in v2.69 scheiterte bei schmutzigem Entwurf an einem nicht definie
 - **2026-12-07 (v2.71)**
   - **Ziel / Anlass:** Mandantenspezifische App-Icons (Alternate App Icons) für die Monteur-App vorbereiten, damit nach Aktivierung das Firmen-Icon des Mandanten auf dem Homescreen erscheint.
   - **Änderungen:**
-    - `package.json` & `app.json`: `expo-alternate-app-icons` installiert und `sync-icons` / `eas-build-post-install` Scripts ergänzt.
+    - `package.json` & `app.json`: `expo-alternate-app-icons` installiert, `sync-icons` / `eas-build-post-install` Scripts ergänzt und native `version` auf `1.0.1` erhöht (da `1.0.0` nach App-Store-Freigabe bei Apple geschlossen ist, `ITMS-90186`/`90062`).
     - `scripts/sync-tenant-icons.js` & `assets/tenant-icons/manifest.json`: Prebuild-Sync-Script, das `/api/public/app-icons` abruft, PNGs lokal ablegt und das Manifest für `app.config.js` erzeugt.
     - `app.config.js`: Injiziert die Mandanten-Icons aus `assets/tenant-icons/manifest.json` dynamisch in das `expo-alternate-app-icons` Plugin.
     - `src/services/appIconService.js` & `App.js`: Schaltet beim App-Start (`initApp`) und nach Geräteaktivierung (`handleActivationSuccess`) auf das gebündelte Mandanten-Icon um (Fallback auf Standard-Icon, falls nicht im Native-Build enthalten).
